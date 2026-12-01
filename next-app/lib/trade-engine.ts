@@ -171,22 +171,25 @@ export function calculatePositionSize(input: {
   stopLoss: number;
 }): PositionSize {
   const { capital, riskPercent, entry, stopLoss } = input;
-  const invalid = (reason: string): PositionSize => ({
-    valid: false, riskBudget: 0, quantity: 0, notional: 0, actualRisk: 0, reason,
+  const invalid = (reason: string, riskBudget = 0): PositionSize => ({
+    valid: false, riskBudget, quantity: 0, notional: 0, actualRisk: 0, reason,
   });
-  if (![capital, riskPercent, entry, stopLoss].every(Number.isFinite) ||
-      capital <= 0 || riskPercent <= 0 || riskPercent > 2 || entry <= 0 || stopLoss <= 0) {
-    return invalid("رأس المال أو نسبة المخاطرة أو مستويات الدخول والوقف غير صالحة.");
+  if (![capital, riskPercent].every(Number.isFinite) ||
+      capital <= 0 || riskPercent <= 0 || riskPercent > 2) {
+    return invalid("رأس المال أو نسبة المخاطرة غير صالحين.");
+  }
+  const riskBudget = capital * riskPercent / 100;
+  if (![entry, stopLoss].every(Number.isFinite) || entry <= 0 || stopLoss <= 0) {
+    return invalid("مستويات الدخول والوقف غير صالحة.", riskBudget);
   }
   const distance = Math.abs(entry - stopLoss);
-  if (distance <= 0) return invalid("مسافة وقف الخسارة تساوي صفراً.");
-  const riskBudget = capital * riskPercent / 100;
+  if (distance <= 0) return invalid("مسافة وقف الخسارة تساوي صفراً.", riskBudget);
   const quantity = Math.min(riskBudget / distance, capital / entry);
   const notional = quantity * entry;
   const actualRisk = quantity * distance;
   if (![riskBudget, quantity, notional, actualRisk].every(Number.isFinite) ||
       quantity <= 0 || notional <= 0 || actualRisk <= 0) {
-    return invalid("تعذر حساب حجم مركز صالح.");
+    return invalid("تعذر حساب حجم مركز صالح.", riskBudget);
   }
   return { valid: true, riskBudget, quantity, notional, actualRisk, reason: "تم حساب الحجم وفق حد المخاطرة ورأس المال المتاح." };
 }
