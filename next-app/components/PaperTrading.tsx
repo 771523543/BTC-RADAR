@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, ShoppingCart, TrendingDown } from "lucide-react";
+import { fetchFuturesSnapshot, subscribeBinanceLive } from "@/lib/market";
 
 type Trade={id:number;side:"buy"|"sell"|"short"|"cover";price:number;qty:number;total:number;fee:number;time:string;pnl?:number};
 type Account={cash:number;btc:number;averageEntry:number;shortBtc:number;shortAverageEntry:number;realized:number;trades:Trade[]};
@@ -17,7 +18,25 @@ export default function PaperTradingPage(){
  useEffect(()=>{try{const saved=localStorage.getItem("btc-radar-paper-account-v1");if(saved){const p=JSON.parse(saved) as Account;if(Number.isFinite(p.cash)&&p.cash>=0&&Number.isFinite(p.btc)&&p.btc>=0&&Number.isFinite(p.averageEntry)&&p.averageEntry>=0&&Number.isFinite(p.realized)&&Array.isArray(p.trades))setAccount({...blank(),...p,shortBtc:Number.isFinite(p.shortBtc)&&p.shortBtc>=0?p.shortBtc:0,shortAverageEntry:Number.isFinite(p.shortAverageEntry)&&p.shortAverageEntry>=0?p.shortAverageEntry:0,trades:p.trades.filter((t:Trade)=>t&&Number.isFinite(t.price)&&Number.isFinite(t.qty)&&Number.isFinite(t.total)).slice(0,100)});}}catch{}setReady(true);},[]);
  useEffect(()=>{if(ready)try{localStorage.setItem("btc-radar-paper-account-v1",JSON.stringify(account));}catch{}},[account,ready]);
  useEffect(()=>{const refresh=()=>{try{const raw=localStorage.getItem("btc-radar-signal-log-v1");const parsed=raw?JSON.parse(raw):[];setAutoTrades(Array.isArray(parsed)?parsed.filter((x:any)=>x&&typeof x.id==="string"&&Number.isFinite(x.entry)&&Number.isFinite(x.qty)).slice(0,200):[]);}catch{setAutoTrades([]);}};refresh();window.addEventListener("storage",refresh);window.addEventListener("btc-radar-paper-trades-updated",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("btc-radar-paper-trades-updated",refresh);};},[]);
- useEffect(()=>{let stopped=false,socket:WebSocket|undefined,retry:ReturnType<typeof setTimeout>|undefined;const load=async()=>{try{const r=await fetch("https://fapi.binance.com/fapi/v1/ticker/price?symbol=BTCUSDT",{cache:"no-store"});if(!r.ok)throw new Error("Binance Futures HTTP "+r.status);const d=await r.json() as {price:string};if(!stopped){setPrice(Number(d.price));setConnected(true);}}catch{if(!stopped&&!socket)setConnected(false);}};void load();const timer=setInterval(load,12000);const connect=()=>{if(stopped)return;try{socket=new WebSocket("wss://fstream.binance.com/ws/btcusdt@ticker");socket.onopen=()=>{if(!stopped)setConnected(true);};socket.onmessage=e=>{try{const d=JSON.parse(e.data);if(!stopped){setPrice(Number(d.c));setConnected(true);}}catch{}};socket.onclose=()=>{if(!stopped){setConnected(false);retry=setTimeout(connect,4000);}};socket.onerror=()=>{if(!stopped)setConnected(false);};}catch{if(!stopped)setConnected(false);}};connect();return()=>{stopped=true;clearInterval(timer);if(retry)clearTimeout(retry);socket?.close();};},[]);
+ useEffect(()=>{
+  let active=true,lastLiveAt=0;
+  const unsubscribe=subscribeBinanceLive(update=>{
+   if(!active)return;
+   setConnected(update.status==="live");
+   if(update.price!==undefined&&Number.isFinite(update.price)&&update.price>0){
+    lastLiveAt=Date.now();setPrice(update.price);setConnected(true);
+   }
+  });
+  const fallback=async()=>{
+   try{
+    const snapshot=await fetchFuturesSnapshot(["15m"],1);
+    if(!active)return;
+    if(Date.now()-lastLiveAt>=12000){setPrice(snapshot.price);setConnected(true);}
+   }catch{if(active&&Date.now()-lastLiveAt>=12000)setConnected(false);}
+  };
+  void fallback();const timer=setInterval(()=>{if(Date.now()-lastLiveAt>=12000)void fallback();},12000);
+  return()=>{active=false;unsubscribe();clearInterval(timer);};
+ },[]);
  useEffect(()=>{if(!price||!autoTrades.length)return;const next=autoTrades.map(t=>{if(t.status!=="مفتوحة"||!Number.isFinite(t.qty)||t.qty<=0)return t;const hitSl=t.side==="LONG"?price<=t.sl:price>=t.sl,hitTp=t.side==="LONG"?price>=t.tp1:price<=t.tp1;if(!hitSl&&!hitTp)return t;const closePrice=hitSl?t.sl:t.tp1,pnl=(t.side==="LONG"?closePrice-t.entry:t.entry-closePrice)*t.qty;return {...t,status:hitSl?"ضرب الوقف SL ❌":"حقق الهدف TP1 ✅",closePrice,pnl,closedAt:Date.now()};});if(next.some((t,i)=>t.status!==autoTrades[i]?.status)){setAutoTrades(next);try{localStorage.setItem("btc-radar-signal-log-v1",JSON.stringify(next));window.dispatchEvent(new Event("btc-radar-paper-trades-updated"));}catch{}}},[price,autoTrades]);
  const autoRealized=autoTrades.filter(t=>t.status!=="مفتوحة"&&Number.isFinite(t.pnl)).reduce((sum,t)=>sum+(t.pnl||0),0);
  const autoUnrealized=autoTrades.filter(t=>t.status==="مفتوحة"&&price>0).reduce((sum,t)=>sum+(t.side==="LONG"?(price-t.entry):(t.entry-price))*t.qty,0);
