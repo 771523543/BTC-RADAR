@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { HistoricalDataset } from "../lib/historical-data";
+import type { BacktestTrade } from "../lib/backtest";
 import { runInstantHistoricalBacktest } from "../lib/historical-strategy";
 import type { TrainedWeights } from "../lib/strategy-engine";
 import type { TradingMode } from "../lib/market";
@@ -30,7 +31,7 @@ async function main() {
   const dataset = JSON.parse(await readFile(new URL("../historical-dataset.json", import.meta.url), "utf8")) as HistoricalDataset;
   console.log("Running production Instant engine walk-forward replays...");
 
-  const sideSummary = (trades: typeof replay.trades, side: "LONG" | "SHORT") => {
+  const sideSummary = (trades: BacktestTrade[], side: "LONG" | "SHORT") => {
     const rows = trades.filter(t => t.side === side && t.status !== "مفتوحة عند نهاية الاختبار");
     const wins = rows.filter(t => t.netPnl > 0);
     const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
