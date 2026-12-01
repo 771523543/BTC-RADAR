@@ -1,5 +1,6 @@
 "use client";
 import { MODES, subscribeBinanceLive, type TradingMode } from "@/lib/market";
+import { buildSharedTradeLevels } from "@/lib/trade-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Frame = "5m" | "15m" | "1h" | "4h";
@@ -351,12 +352,13 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  };
  const ls=score("LONG"),ss=score("SHORT"),longScore=ls.value,shortScore=ss.value;
  const higher=Math.max(longScore,shortScore),gap=Math.abs(longScore-shortScore),candidate:Side=longScore>shortScore?"LONG":"SHORT";
- const effectiveCandidate:Side=rangeLong?"LONG":rangeShort?"SHORT":candidate;
+ // Range location is context only; it must never reverse the higher-scoring direction.
+ const effectiveCandidate:Side=candidate;
  const blockers:string[]=[];
- if(!rangeTrading&&higher<modeConfig.threshold*100)blockers.push("الدرجة الأعلى أقل من "+Math.round(modeConfig.threshold*100)+"%");
- if(!rangeTrading&&gap<modeConfig.minDiff)blockers.push("الفارق بين LONG وSHORT أقل من "+modeConfig.minDiff+" نقطة");
+ if(higher<modeConfig.threshold*100)blockers.push("الدرجة الأعلى أقل من "+Math.round(modeConfig.threshold*100)+"%");
+ if(gap<modeConfig.minDiff)blockers.push("الفارق بين LONG وSHORT أقل من "+modeConfig.minDiff+" نقطة");
  if(lowLiquidity)blockers.push("ضعف سيولة حاد: الفوليوم أقل من 0.7× دون Sweep");
- if(chop&&!rangeTrading)blockers.push("تذبذب ضيق محصور داخل هامش ATR");
+ if(chop)blockers.push("تذبذب ضيق محصور داخل هامش ATR");
  if(dead)blockers.push("ATR ضعيف جداً");
  if(!Number.isFinite(entry)||entry<=0||!Number.isFinite(a)||a<=0)blockers.push("بيانات السعر/ATR غير صالحة");
  const side:Side=blockers.length?"NO TRADE":effectiveCandidate;
@@ -364,23 +366,21 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  const decisionAlerts=[rangeSqueeze?"تحذير: انضغاط / نطاق ضيق (Squeeze) — مساحة الأهداف محدودة":rangeExpansion?"بداية توسع نطاق مع ارتفاع الفوليوم (Range Expansion)": "",emaExtended?"تمدد سعري مرتفع عن EMA20 ("+fmt(emaDistanceAtr,2)+" ATR)":""].filter(Boolean).join(" · ");
  const decisionDetails="LONG خام "+ls.totalPoints+" → نهائي "+longScore+"% (أثر الرادار "+ls.postBreakImpact+") ["+ls.parts.join("، ")+"] · SHORT خام "+ss.totalPoints+" → نهائي "+shortScore+"% (أثر الرادار "+ss.postBreakImpact+") ["+ss.parts.join("، ")+"]"+(decisionAlerts?" · "+decisionAlerts:"");
  const reason=side==="NO TRADE"?"NO TRADE — "+blockers[0]+(blockers.length>1?"؛ "+blockers.slice(1).join("؛ "):"")+" · "+decisionDetails:"إشارة "+side+" · "+selectedReasons.join("، ")+" · الدرجة "+higher+"% والفارق "+gap+" نقطة."+(decisionAlerts?" · "+decisionAlerts:"");
- let sl=0,tp1=0,tp2=0,riskDistance=0;
- if(side!=="NO TRADE"){
-  const level=side==="LONG"?support:resistance;
-  const levelDistance=level!==null?Math.abs(entry-level):0;
-  const stopDistance=Math.max(levelDistance+a*.25,1.2*a);
-  sl=side==="LONG"?entry-stopDistance:entry+stopDistance;
-  riskDistance=Math.abs(entry-sl);tp1=side==="LONG"?entry+1.5*riskDistance:entry-1.5*riskDistance;tp2=side==="LONG"?entry+2.5*riskDistance:entry-2.5*riskDistance;
-  if(![entry,sl,tp1,tp2,riskDistance].every(Number.isFinite)||riskDistance<=0){sl=tp1=tp2=riskDistance=0;}
- }
- const finalSide=side!=="NO TRADE"&&sl>0?side:"NO TRADE",confidence=higher;
+ const sharedLevels=side!=="NO TRADE"
+  ?buildSharedTradeLevels({direction:side,entry,atr:a,support,resistance})
+  :null;
+ const sl=sharedLevels?.valid?sharedLevels.stopLoss:0;
+ const tp1=sharedLevels?.valid?sharedLevels.takeProfit1:0;
+ const tp2=sharedLevels?.valid?sharedLevels.takeProfit2:0;
+ const riskDistance=sharedLevels?.valid?sharedLevels.riskDistance:0;
+ const finalSide:Side=side!=="NO TRADE"&&sharedLevels?.valid?side:"NO TRADE",confidence=higher;
   const counterTrend=(finalSide==="LONG"&&(trendDown(s.trend4h)||trendDown(s.trend1h)))||(finalSide==="SHORT"&&(trendUp(s.trend4h)||trendUp(s.trend1h)));
   const breakAligned=finalSide==="LONG"?(tracker.type==="BROKEN_RESISTANCE"&&["retest-confirmed","retest-bounce"].includes(tracker.status??"")):(tracker.type==="BROKEN_SUPPORT"&&["retest-confirmed","retest-rejection"].includes(tracker.status??""));
   const trend4Aligned=finalSide==="LONG"?s.trend4h.direction==="صاعد":s.trend4h.direction==="هابط";
   const trend1Aligned=finalSide==="LONG"?s.trend1h.direction==="صاعد":s.trend1h.direction==="هابط";
   const riskTier=finalSide==="NO TRADE"?0:breakAligned&&postBreakQuality>=75&&volRatio>=1.2&&trend4Aligned&&trend1Aligned&&!lowLiquidity&&!chop?1.5:breakAligned&&postBreakQuality>=55&&volRatio>=1&&(trend4Aligned||trend1Aligned)&&!lowLiquidity&&!chop?1:0.5;
   const dynamicRisk=Math.min(modeConfig.riskCap,riskTier);
-  const evaluation:Evaluation={decision:finalSide,longPct:longScore,shortPct:shortScore,gapPoints:gap,minimumScore:Math.round(modeConfig.threshold*100),minimumGapPoints:modeConfig.minDiff,mode,riskPercent:dynamicRisk,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,rewardRiskRatio:finalSide==="NO TRADE"?0:2.5,activationPassed:finalSide!=="NO TRADE"};
+  const evaluation:Evaluation={decision:finalSide,longPct:longScore,shortPct:shortScore,gapPoints:gap,minimumScore:Math.round(modeConfig.threshold*100),minimumGapPoints:modeConfig.minDiff,mode,riskPercent:dynamicRisk,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,rewardRiskRatio:finalSide==="NO TRADE"?0:(sharedLevels?.rewardRiskRatio??0),activationPassed:finalSide!=="NO TRADE"};
  // FINAL SIGNAL analytics: derived layers are explanatory only and never override the core activation gate.
  const clampPct=(v:number)=>Math.round(Math.max(0,Math.min(100,Number.isFinite(v)?v:0)));
  const readinessScore=clampPct(Math.min(1,higher/(modeConfig.threshold*100))*50+Math.min(1,gap/modeConfig.minDiff)*30+(blockers.length===0?20:Math.max(0,20-blockers.length*5)));
@@ -401,10 +401,8 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  const breakWarnsDirection=tracker.status==="reclaimed"||tracker.status==="expired"||(tracker.type!==null&&!breakSupportsDirection);
  const breakFlowScore=tracker.status==="retest-confirmed"||tracker.status==="retest-bounce"||tracker.status==="retest-rejection"?Math.min(25,Math.max(0,postBreakQuality*.25)):tracker.status==="confirmed"&&breakSupportsDirection?Math.min(18,Math.max(0,postBreakQuality*.18)):tracker.status==="instant"||tracker.status==="retest"?Math.min(10,Math.max(0,postBreakQuality*.1)):!tracker.status?12:breakWarnsDirection?0:8;
  const flowBreakScore=clampPct(volumeFlowScore+oiFlowScore+fundingFlowScore+breakFlowScore);
- const candidateLevel=signalDirection==="LONG"?resistance:support;
- const candidateRiskDistance=Math.max(Math.abs(entry-(signalDirection==="LONG"?support??entry:resistance??entry))+a*.25,1.2*a);
- const availableReward=candidateLevel!==null?(signalDirection==="LONG"?candidateLevel-entry:entry-candidateLevel):candidateRiskDistance*2.5;
- const rewardRisk=availableReward>0&&candidateRiskDistance>0?availableReward/candidateRiskDistance:0;
+ // R:R in all analytics surfaces comes from the same validated trade plan.
+ const rewardRisk=evaluation.rewardRiskRatio;
  const rrScore=clampPct(evaluation.rewardRiskRatio/2.5*100);
  const finalSignalMetrics={schema:"FINAL_SIGNAL_V2",core:{longPct:evaluation.longPct,shortPct:evaluation.shortPct,gapPoints:evaluation.gapPoints,activation:{minimumScore:evaluation.minimumScore,minimumGapPoints:evaluation.minimumGapPoints,passed:evaluation.activationPassed}},readinessPct:readinessScore,contextPct:contextScore,flowBreakPct:flowBreakScore,rrScorePct:rrScore,rewardRiskRatio:evaluation.rewardRiskRatio,riskPercent:evaluation.riskPercent,decision:evaluation.decision,explanation:side==="NO TRADE"?"الشروط الأساسية غير مكتملة: "+blockers.join("؛ "):"اجتازت الإشارة الشروط الأساسية؛ النسب المساندة تصف جودة السياق ولا تغيّر بوابة التفعيل.",inputs:{closedCandles:closedContext.length,liveC0Available:!!liveC0,trend4h:s.trend4h.direction,trend1h:s.trend1h.direction,volumeRatio:Number(volRatio.toFixed(3)),oiDelta:s.oiDelta,funding:Number.isFinite(s.funding)?s.funding:null,postBreakStatus:tracker.status??"none",postBreakQuality:clampPct(postBreakQuality),support,resistance}};
 
