@@ -1,5 +1,5 @@
 "use client";
-import { MODES, subscribeBinanceLive, type TradingMode } from "@/lib/market";
+import { MODES, fetchFuturesSnapshot, subscribeBinanceLive, ema as marketEma, type TradingMode } from "@/lib/market";
 import { buildSharedTradeLevels } from "@/lib/trade-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -15,8 +15,6 @@ type BreakTracker = {frame:Frame;level:number|null;type:BreakType|null;status:Br
 type ReportCategory = "candles" | "levels" | "trades";
 type ReportEvent = "CANDLE_CLOSE" | "OPEN_TRADE" | "SUPPORT_BREAK" | "RESISTANCE_BREAK" | "RETEST_OR_RECLAIM" | "TRADE_CLOSED_OR_EXPIRED" | "STREAK_GUARD";
 type EventReport = {id:string;time:number;frame:Frame;price:number;category:ReportCategory;events:ReportEvent[];title:string;reason:string;interpretation:string;figures:string;followUp:string;fullText:string};
-const hosts=["https://fapi.binance.com","https://fapi1.binance.com","https://fapi2.binance.com"];
-async function api<T>(path:string):Promise<T>{let err:unknown;for(const h of hosts){try{const r=await fetch(h+path,{cache:"no-store"});if(!r.ok)throw new Error("Binance HTTP "+r.status);return await r.json() as T;}catch(e){err=e;}}throw err instanceof Error?err:new Error("Binance API unavailable");}
 const fmt=(v:number,d=2)=>Number.isFinite(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const avg=(a:number[])=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function ema(a:number[],p:number){if(a.length<p)return 0;let v=avg(a.slice(0,p)),k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v;}
@@ -666,7 +664,26 @@ useEffect(()=>{
  try{localStorage.setItem("btc-radar-event-reports-v1",JSON.stringify(next));localStorage.setItem("btc-radar-event-dedupe-v1",JSON.stringify(Array.from(reportDedupeRef.current).slice(-250)));}catch{}
 },[data,plan,frame,signalLog]);
 
-const load=useCallback(async()=>{try{const[t,k,p,o,h,h1Raw,kl15Raw]=await Promise.all([api<{price:string}>("/fapi/v1/ticker/price?symbol=BTCUSDT"),api<unknown[][]>("/fapi/v1/klines?symbol=BTCUSDT&interval="+frame+"&limit=240"),api<{markPrice:string;lastFundingRate:string}>("/fapi/v1/premiumIndex?symbol=BTCUSDT"),api<{openInterest:string}>("/fapi/v1/openInterest?symbol=BTCUSDT"),api<unknown[][]>("/fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=120"),api<unknown[][]>("/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=120"),api<unknown[][]>("/fapi/v1/klines?symbol=BTCUSDT&interval=15m&limit=21")]);const now=Date.now(),allCandles=k.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closeTime:Number(r[6])})),candles=allCandles.filter(x=>x.closeTime<now),volumeCandles15m=kl15Raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closeTime:Number(r[6])})).filter(x=>x.closeTime<now),volumeAverage15m=avg(volumeCandles15m.slice(-20).map(x=>x.volume)),h4=h.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closeTime:Number(r[6])})).filter(x=>x.closeTime<now),h4Closes=h4.map(x=>x.close),h4E20=ema(h4Closes,20),h4E50=ema(h4Closes,50),trend4h:Trend4H={ema20:h4E20,ema50:h4E50,direction:h4E20>h4E50?"صاعد":h4E20<h4E50?"هابط":"محايد"},h1Candles=h1Raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closeTime:Number(r[6])})).filter(x=>x.closeTime<now),h1Closes=h1Candles.map(x=>x.close),h1E20=ema(h1Closes,20),h1E50=ema(h1Closes,50),trend1h:Trend4H={ema20:h1E20,ema50:h1E50,direction:h1E20>h1E50?"صاعد":h1E20<h1E50?"هابط":"محايد"},fetchedOi=Number(o.openInterest),validOi=Number.isFinite(fetchedOi)&&fetchedOi>0,oi=validOi?fetchedOi:(oiRef.current??0),delta=validOi&&oiRef.current!==null?fetchedOi-oiRef.current:null;if(validOi){if(oiRef.current!==null)setOiDelta(delta);oiRef.current=fetchedOi;}if(candles.length<60||h4.length<50||h1Candles.length<50)throw new Error("شموع غير كافية لحساب الاتجاه متعدد الفريمات");setData({price:Number(t.price),mark:Number(p.markPrice),funding:Number(p.lastFundingRate),oi,oiDelta:validOi?delta:null,candles,chartCandles:allCandles,volumeAverage15m,trend1h,trend4h,updated:now});setError("");}catch(e){setError(e instanceof Error?e.message:"تعذر جلب بيانات Binance");}finally{setLoading(false);}},[frame]);
+const load=useCallback(async()=>{try{
+ const snapshot=await fetchFuturesSnapshot([frame,"4h","1h","15m"],240);
+ const now=snapshot.fetchedAt;
+ const allCandles=snapshot.candles[frame]??[];
+ const candles=allCandles.filter(x=>x.closeTime<now);
+ const volumeCandles15m=(snapshot.candles["15m"]??[]).filter(x=>x.closeTime<now);
+ const volumeAverage15m=avg(volumeCandles15m.slice(-20).map(x=>x.volume));
+ const h4=(snapshot.candles["4h"]??[]).filter(x=>x.closeTime<now);
+ const h4Closes=h4.map(x=>x.close),h4E20=ema(h4Closes,20),h4E50=ema(h4Closes,50);
+ const trend4h:Trend4H={ema20:h4E20,ema50:h4E50,direction:h4E20>h4E50?"صاعد":h4E20<h4E50?"هابط":"محايد"};
+ const h1Candles=(snapshot.candles["1h"]??[]).filter(x=>x.closeTime<now);
+ const h1Closes=h1Candles.map(x=>x.close),h1E20=ema(h1Closes,20),h1E50=ema(h1Closes,50);
+ const trend1h:Trend4H={ema20:h1E20,ema50:h1E50,direction:h1E20>h1E50?"صاعد":h1E20<h1E50?"هابط":"محايد"};
+ const fetchedOi=snapshot.openInterest,validOi=fetchedOi!==null,oi=validOi?fetchedOi:(oiRef.current??0);
+ const delta=validOi&&oiRef.current!==null?fetchedOi-oiRef.current:null;
+ if(validOi){if(oiRef.current!==null)setOiDelta(delta);oiRef.current=fetchedOi;}
+ if(candles.length<60||h4.length<50||h1Candles.length<50)throw new Error("شموع غير كافية لحساب الاتجاه متعدد الفريمات");
+ setData({price:snapshot.price,mark:snapshot.markPrice,funding:snapshot.fundingRate,oi,oiDelta:validOi?delta:null,candles,chartCandles:allCandles,volumeAverage15m,trend1h,trend4h,updated:now});
+ setError("");
+ }catch(e){setError(e instanceof Error?e.message:"تعذر جلب بيانات Binance");}finally{setLoading(false);}},[frame]);
 useEffect(()=>{setLoading(true);oiRef.current=null;setOiDelta(null);chartFitRef.current=false;breakTrackerRef.current={frame,level:null,type:null,status:null,remaining:0,lastCandleTime:0,detail:"",impactLong:0,impactShort:0,breakVolumeRatio:undefined,testVolumeRatio:undefined};void load();const id=setInterval(()=>void load(),12000);return()=>clearInterval(id);},[load]);
 useEffect(()=>{
  const el=chartContainerRef.current;if(!el)return;let cancelled=false;let observer:ResizeObserver|undefined;let chart:any;let series:any;
