@@ -94,11 +94,42 @@ async function main() {
         candidateBlockers.set(blocker, (candidateBlockers.get(blocker) ?? 0) + 1);
       }
     }
+    const summarizeCandidateGeometry = (rows: HistoricalDecisionDiagnostic[]) => {
+      const ratios = rows.map(d => d.atr > 0 ? d.rangeWidth / d.atr : NaN).filter(Number.isFinite).sort((a, b) => a - b);
+      const average = (values: number[]) => values.length
+        ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(3))
+        : null;
+      const median = ratios.length
+        ? Number((ratios[Math.floor((ratios.length - 1) / 2)] + ratios[Math.ceil((ratios.length - 1) / 2)]) / 2).toFixed(3)
+        : null;
+      const planRejections = rows.filter(d => d.tradePlanValid === false);
+      const reasons = new Map<string, number>();
+      for (const row of planRejections) {
+        const reason = row.tradePlanReason ?? "سبب غير محدد";
+        reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+      }
+      return {
+        candidates: rows.length,
+        rangeSqueezeCount: rows.filter(d => d.rangeSqueeze).length,
+        lowLiquidityCount: rows.filter(d => d.lowLiquidity).length,
+        validTradePlans: rows.filter(d => d.tradePlanValid === true).length,
+        invalidTradePlans: planRejections.length,
+        averageRangeWidthAtr: average(ratios),
+        medianRangeWidthAtr: median,
+        averageEmaDistanceAtr: average(rows.map(d => d.emaDistanceAtr).filter(Number.isFinite)),
+        planRejectionReasons: [...reasons.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
+      };
+    };
+    const eligibleCandidateGeometry = {
+      LONG: summarizeCandidateGeometry(eligibleCandidates.filter(d => d.candidateSide === "LONG")),
+      SHORT: summarizeCandidateGeometry(eligibleCandidates.filter(d => d.candidateSide === "SHORT")),
+    };
     const directionalDiagnostics = {
       evaluatedDecisions: decisions.length,
       eligibleCandidatesBeforeNonScoreBlockers: eligibleCandidates.length,
       eligibleCandidatesActivated: eligibleCandidates.filter(d => d.decision !== "NO TRADE").length,
       eligibleCandidatesBlockedByReason: [...candidateBlockers.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
+      eligibleCandidateGeometry,
       longHigherScore: decisions.filter(d => d.longScore > d.shortScore).length,
       shortHigherOrTiedScore: decisions.filter(d => d.longScore <= d.shortScore).length,
       longEligible55Gap10: decisions.filter(d => d.longScore > d.shortScore && d.longScore >= 55 && d.gapPoints >= 10).length,
