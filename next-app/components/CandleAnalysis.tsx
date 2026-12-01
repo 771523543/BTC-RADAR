@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {calculateLevels,ema,fetchFuturesSnapshot,rsi,type Candle} from "@/lib/market";
+import {calculateLevels,ema,fetchFuturesSnapshot,rsi,subscribeBinanceLive,type Candle} from "@/lib/market";
 
 type Frame="15m"|"1h"|"4h";
 type Pattern={name:string;kind:"bull"|"bear"|"neutral";description:string;score:number};
@@ -28,6 +28,9 @@ export default function CandleAnalysis(){
  const [price,setPrice]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  useEffect(()=>{
   let active=true;
+  const unsubscribe=subscribeBinanceLive(update=>{
+   if(active&&update.price&&Number.isFinite(update.price))setPrice(update.price);
+  });
   const load=async()=>{
    try{
     const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],180);
@@ -39,7 +42,7 @@ export default function CandleAnalysis(){
    }catch{if(active){setError("تعذر تحميل بيانات الشموع من Binance Futures.");setLoading(false);}}
   };
   setLoading(true);void load();const timer=setInterval(load,15000);
-  return()=>{active=false;clearInterval(timer);};
+  return()=>{active=false;unsubscribe();clearInterval(timer);};
  },[frame]);
  const result=useMemo(()=>{
   if(!candles.length||!frames||!price)return null;
