@@ -40,7 +40,7 @@ export default function ShortRadar(){
   });
   const load=async()=>{
    try{
-    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],180);
+    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],240);
     if(on){setD({price:snapshot.price,mark:snapshot.markPrice,m5:snapshot.candles["5m"],m15:snapshot.candles["15m"],h1:snapshot.candles["1h"],h4:snapshot.candles["4h"],time:snapshot.fetchedAt});setError("");}
    }catch{if(on)setError("تعذر جلب بيانات العقود الآجلة؛ نحاول التحديث تلقائيًا.");}
   };
