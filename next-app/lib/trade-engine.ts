@@ -128,10 +128,10 @@ export function advanceManagedTrade<T extends ManagedTrade>(
   // Conservative ordering when the feed jumps over both stop and target.
   if (hitStop) {
     const pnl = realized + pnlFor(trade.sl, remaining);
-    return { ...trade, remainingQty: 0, realizedPnl: pnl, status: "ضرب الوقف SL ❌", closePrice: trade.sl, pnl, closedAt: now };
+    return { ...trade, remainingQty: 0, realizedPnl: pnl, status: "ضرب الوقف SL ❌", closePrice: trade.sl, pnl, closedAt: now } as T;
   }
 
-  let next = trade;
+  let next: T = trade;
   let currentRemaining = remaining;
   let currentRealized = realized;
   if (hitTarget1) {
@@ -144,12 +144,12 @@ export function advanceManagedTrade<T extends ManagedTrade>(
       remainingQty: currentRemaining,
       realizedPnl: currentRealized,
       status: "حقق TP1 جزئياً",
-    };
+    } as T;
   }
 
   if (hitTarget2 && currentRemaining > 1e-12) {
     const pnl = currentRealized + pnlFor(trade.tp2, currentRemaining);
-    return { ...next, remainingQty: 0, realizedPnl: pnl, status: "حقق TP2 كاملاً", closePrice: trade.tp2, pnl, closedAt: now };
+    return { ...next, remainingQty: 0, realizedPnl: pnl, status: "حقق TP2 كاملاً", closePrice: trade.tp2, pnl, closedAt: now } as T;
   }
   return next;
 }
