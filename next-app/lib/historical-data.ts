@@ -68,8 +68,8 @@ async function fetchOpenInterest(startTime: number, endTime: number): Promise<Hi
 }
 
 export async function loadHistoricalDataset(days = 30): Promise<HistoricalDataset> {
-  if (!Number.isInteger(days) || days < 7 || days > 30) {
-    throw new Error("اختر مدة تاريخية بين 7 و30 يوماً.");
+  if (!Number.isInteger(days) || days < 10 || days > 30) {
+    throw new Error("اختر مدة تاريخية بين 10 و30 يوماً.");
   }
   const endTime = Date.now();
   const startTime = endTime - days * 24 * 60 * 60 * 1000;
