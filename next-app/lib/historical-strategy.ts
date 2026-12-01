@@ -37,6 +37,8 @@ export type InstantHistoricalInput = {
   weights?: TrainedWeights | null;
   mode?: TradingMode;
   frame?: Frame;
+  /** Extra historical-only score floor; never changes the live Instant engine. */
+  minimumScoreOverride?: number;
 };
 
 /**
@@ -116,9 +118,19 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     const plan = analyze(data, frame, tracker, input.weights ?? null,
       input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
       mode, asOfTime, true);
+    const scoreFloor = input.minimumScoreOverride;
+    if (scoreFloor !== undefined && (!Number.isFinite(scoreFloor) || scoreFloor < 0 || scoreFloor > 100)) {
+      throw new Error("عتبة الدرجة الاختبارية يجب أن تكون بين 0 و100.");
+    }
+    const blockedByScoreOverride = plan.evaluation.decision !== "NO TRADE" &&
+      scoreFloor !== undefined && Math.max(plan.longScore, plan.shortScore) < scoreFloor;
+    const historicalDecision = blockedByScoreOverride ? "NO TRADE" : plan.evaluation.decision;
+    const historicalReason = blockedByScoreOverride
+      ? "NO TRADE — الدرجة أقل من العتبة الاختبارية الإضافية " + scoreFloor + "/100."
+      : plan.reason;
     input.onDecision?.({
       time: last.closeTime,
-      decision: plan.evaluation.decision,
+      decision: historicalDecision,
       longScore: plan.longScore,
       shortScore: plan.shortScore,
       gapPoints: plan.evaluation.gapPoints,
@@ -130,16 +142,16 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       shortDeductions: plan.shortDeductions,
       longReasons: plan.longReasons,
       shortReasons: plan.shortReasons,
-      reason: plan.reason,
+      reason: historicalReason,
       trend1h: plan.trend1h,
       trend4h: plan.overallTrend,
       overallTrend: plan.overallTrend,
       lowLiquidity: plan.lowLiquidity,
       chop: plan.chop,
     });
-    if (plan.evaluation.decision === "NO TRADE") return null;
+    if (historicalDecision === "NO TRADE") return null;
 
-    const direction = plan.evaluation.decision;
+    const direction = historicalDecision;
     const levels = buildSharedTradeLevels({
       direction,
       entry: executionPrice,
@@ -166,6 +178,7 @@ export function runInstantHistoricalBacktest(input: InstantHistoricalInput & {
   capital?: number;
   minWarmupCandles?: number;
   maxHoldingCandles?: number;
+  minimumScoreOverride?: number;
 }): BacktestResult {
   const frame = input.frame ?? "15m";
   const provider = createInstantHistoricalSignalProvider(input);
