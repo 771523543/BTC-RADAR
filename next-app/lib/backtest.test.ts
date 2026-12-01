@@ -78,7 +78,7 @@ test("resolves same-candle stop and target ambiguity conservatively for LONG", (
 test("records TP1 partial before closing the remainder at TP2", () => {
   const rows = candles(53, {
     51: { high: 101.5, low: 99.5, close: 101.2 },
-    52: { high: 102.5, low: 100.5, close: 102.2 },
+    52: { open: 101, high: 102.5, low: 100.5, close: 102.2 },
   });
   let calls = 0;
   const result = runHistoricalBacktest({
