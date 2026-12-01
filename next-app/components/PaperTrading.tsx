@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, ShoppingCart, TrendingDown } from "lucide-react";
 import { fetchFuturesSnapshot, subscribeBinanceLive } from "@/lib/market";
-import { advanceManagedTrade } from "@/lib/trade-engine";
+import { advanceManagedTrade, SIMULATED_FEE_RATE } from "@/lib/trade-engine";
 
 type Trade={id:number;side:"buy"|"sell"|"short"|"cover";price:number;qty:number;total:number;fee:number;time:string;pnl?:number};
 type Account={cash:number;btc:number;averageEntry:number;shortBtc:number;shortAverageEntry:number;realized:number;trades:Trade[]};
 type AutoPaperTrade={id:string;openedAt:number;frame:string;side:"LONG"|"SHORT";entry:number;sl:number;tp1:number;tp2:number;qty:number;remainingQty?:number;tp1Hit?:boolean;realizedPnl?:number;notional:number;status:string;closePrice?:number;pnl?:number;snapshot:{volumeRatio:number;longScore:number;shortScore:number;trend1h:string;trend4h:string;support:number|null;resistance:number|null;funding:number;oi:number;pattern:string;reason:string}};
-const START=10000,FEE=.001;
+const START=10000,FEE=SIMULATED_FEE_RATE;
 const money=(n:number,d=2)=>Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const blank=():Account=>({cash:START,btc:0,averageEntry:0,shortBtc:0,shortAverageEntry:0,realized:0,trades:[]});
 
