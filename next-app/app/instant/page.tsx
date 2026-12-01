@@ -1,12 +1,12 @@
 "use client";
-import { MODES, fetchFuturesSnapshot, subscribeBinanceLive, type TradingMode } from "@/lib/market";
+import { MODES, calculateLevels, fetchFuturesSnapshot, subscribeBinanceLive, type TradingMode } from "@/lib/market";
 import { buildSharedTradeLevels } from "@/lib/trade-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Frame = "5m" | "15m" | "1h" | "4h";
 type C = { time:number; closeTime:number; open:number; high:number; low:number; close:number; volume:number };
 type Trend4H = { ema20:number; ema50:number; direction:"صاعد"|"هابط"|"محايد" };
-type Data = { price:number; mark:number; funding:number; oi:number; oiDelta:number|null; candles:C[]; chartCandles:C[]; volumeAverage15m:number; trend1h:Trend4H; trend4h:Trend4H; updated:number };
+type Data = { price:number; mark:number; funding:number; oi:number; oiDelta:number|null; candles:C[]; chartCandles:C[]; marketCandles:Record<Frame,C[]>; volumeAverage15m:number; trend1h:Trend4H; trend4h:Trend4H; updated:number };
 type TrainedWeights = {symbol:string;timeframe:string;weights:Record<string,number>;feature_stats:Record<string,{mean:number;std:number}>;rules_top20?:Array<{feature:string;weight:number}>;training_metrics?:{candles_downloaded?:number;test_rows?:number;accuracy_percent_above_threshold?:number}};
 type Side = "LONG" | "SHORT" | "NO TRADE";
 type BreakType = "BROKEN_SUPPORT" | "BROKEN_RESISTANCE";
@@ -116,12 +116,11 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
   trainedWeightAdjustment=Math.round(trainedWeightBias*5);
  }
  const volAvg=avg(c.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite)),volRatio=volAvg>0&&Number.isFinite(last.volume)?last.volume/volAvg:0;
- const levelWindow=c.slice(-80),pivotSupports:number[]=[],pivotResistances:number[]=[];
- for(let i=2;i<levelWindow.length-2;i++){const z=levelWindow[i];if(z.low<=levelWindow[i-1].low&&z.low<=levelWindow[i-2].low&&z.low<=levelWindow[i+1].low&&z.low<=levelWindow[i+2].low)pivotSupports.push(z.low);if(z.high>=levelWindow[i-1].high&&z.high>=levelWindow[i-2].high&&z.high>=levelWindow[i+1].high&&z.high>=levelWindow[i+2].high)pivotResistances.push(z.high);}
- const prevClose=c.length>1?c[c.length-2].close:last.open;
- const supportCandidates=pivotSupports.filter(x=>x<=prevClose),resistanceCandidates=pivotResistances.filter(x=>x>=prevClose);
- const support=supportCandidates.length?Math.max(...supportCandidates):(levelWindow.length?Math.min(...levelWindow.map(x=>x.low)):null);
- const resistance=resistanceCandidates.length?Math.min(...resistanceCandidates):(levelWindow.length?Math.max(...levelWindow.map(x=>x.high)):null);
+ // All dashboard surfaces use the same multi-timeframe support/resistance engine.
+ const sharedLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry);
+ const support=sharedLevels.support[0]?.price??null;
+ const resistance=sharedLevels.resistance[0]?.price??null;
+ const levelWindow=c.slice(-80);
  const rangeLow=levelWindow.length?Math.min(...levelWindow.map(x=>x.low)):null;
  const rangeHigh=levelWindow.length?Math.max(...levelWindow.map(x=>x.high)):null;
  const rangeSpan=rangeLow!==null&&rangeHigh!==null?rangeHigh-rangeLow:0;
@@ -681,7 +680,7 @@ const load=useCallback(async()=>{try{
  const delta=validOi&&oiRef.current!==null?fetchedOi-oiRef.current:null;
  if(validOi){if(oiRef.current!==null)setOiDelta(delta);oiRef.current=fetchedOi;}
  if(candles.length<60||h4.length<50||h1Candles.length<50)throw new Error("شموع غير كافية لحساب الاتجاه متعدد الفريمات");
- setData({price:snapshot.price,mark:snapshot.markPrice,funding:snapshot.fundingRate,oi,oiDelta:validOi?delta:null,candles,chartCandles:allCandles,volumeAverage15m,trend1h,trend4h,updated:now});
+ setData({price:snapshot.price,mark:snapshot.markPrice,funding:snapshot.fundingRate,oi,oiDelta:validOi?delta:null,candles,chartCandles:allCandles,marketCandles:{ "5m":snapshot.candles["5m"]??[], "15m":snapshot.candles["15m"]??[], "1h":snapshot.candles["1h"]??[], "4h":snapshot.candles["4h"]??[] },volumeAverage15m,trend1h,trend4h,updated:now});
  setError("");
  }catch(e){setError(e instanceof Error?e.message:"تعذر جلب بيانات Binance");}finally{setLoading(false);}},[frame]);
 useEffect(()=>{setLoading(true);oiRef.current=null;setOiDelta(null);chartFitRef.current=false;breakTrackerRef.current={frame,level:null,type:null,status:null,remaining:0,lastCandleTime:0,detail:"",impactLong:0,impactShort:0,breakVolumeRatio:undefined,testVolumeRatio:undefined};void load();const id=setInterval(()=>void load(),12000);return()=>clearInterval(id);},[load]);
