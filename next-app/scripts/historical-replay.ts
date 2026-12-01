@@ -239,6 +239,46 @@ async function main() {
     };
   });
 
+  // Experimental only: compare the conservative engine with a stricter
+  // score floor without changing the live engine or the production mode table.
+  const scoreFloorReplay = runInstantHistoricalBacktest({
+    marketCandles: dataset.marketCandles,
+    funding,
+    openInterest: dataset.openInterest,
+    oiMode: dataset.openInterest.length ? "5m" : "none",
+    weights,
+    mode: "conservative",
+    frame: "15m",
+    capital,
+    minWarmupCandles: 240,
+    maxHoldingCandles: 96,
+    minimumScoreOverride: 75,
+  });
+  const scoreFloorClosed = scoreFloorReplay.trades.filter(t => t.status !== "مفتوحة عند نهاية الاختبار");
+  const scoreFloorWins = scoreFloorClosed.filter(t => t.netPnl > 0);
+  const scoreFloorGrossProfit = scoreFloorWins.reduce((sum, t) => sum + t.netPnl, 0);
+  const scoreFloorGrossLoss = Math.abs(scoreFloorClosed.filter(t => t.netPnl <= 0).reduce((sum, t) => sum + t.netPnl, 0));
+  const scoreFloorExperiment = {
+    mode: "conservative",
+    extraMinimumScore: 75,
+    closedTrades: scoreFloorReplay.closedTrades,
+    openAtEnd: scoreFloorReplay.openAtEnd,
+    netPnlIncludingOpenMark: Number(scoreFloorReplay.netPnl.toFixed(4)),
+    winRatePercent: scoreFloorReplay.winRate === null ? null : Number(scoreFloorReplay.winRate.toFixed(2)),
+    profitFactor: scoreFloorGrossLoss > 0 ? Number((scoreFloorGrossProfit / scoreFloorGrossLoss).toFixed(4)) : scoreFloorGrossProfit > 0 ? null : 0,
+    maxDrawdown: Number(scoreFloorReplay.maxDrawdown.toFixed(4)),
+    averageR: scoreFloorReplay.averageR === null ? null : Number(scoreFloorReplay.averageR.toFixed(4)),
+    longTrades: scoreFloorReplay.longTrades,
+    shortTrades: scoreFloorReplay.shortTrades,
+    tradeLog: scoreFloorClosed.map(t => ({
+      side: t.side,
+      score: t.score ?? null,
+      setup: t.setup,
+      netPnl: Number(t.netPnl.toFixed(4)),
+      status: t.status,
+    })),
+  };
+
   const report = {
     symbol: "BTCUSDT",
     timeframe: "15m",
@@ -263,6 +303,7 @@ async function main() {
     },
     warnings,
     runs,
+    experimentalScoreFloor75: scoreFloorExperiment,
     note: "Historical simulation only. No live orders. Open positions are marked to market and excluded from closed-trade win rate and profit factor.",
   };
 
