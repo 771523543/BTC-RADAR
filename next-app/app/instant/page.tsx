@@ -117,9 +117,9 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  }
  const volAvg=avg(c.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite)),volRatio=volAvg>0&&Number.isFinite(last.volume)?last.volume/volAvg:0;
  // All dashboard surfaces use the same multi-timeframe support/resistance engine.
- const sharedLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry);
- const support=sharedLevels.support[0]?.price??null;
- const resistance=sharedLevels.resistance[0]?.price??null;
+ const marketLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry);
+ const support=marketLevels.support[0]?.price??null;
+ const resistance=marketLevels.resistance[0]?.price??null;
  const levelWindow=c.slice(-80);
  const rangeLow=levelWindow.length?Math.min(...levelWindow.map(x=>x.low)):null;
  const rangeHigh=levelWindow.length?Math.max(...levelWindow.map(x=>x.high)):null;
@@ -362,7 +362,7 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  const selectedReasons=effectiveCandidate==="LONG"?ls.parts:ss.parts;
  const decisionAlerts=[rangeSqueeze?"تحذير: انضغاط / نطاق ضيق (Squeeze) — مساحة الأهداف محدودة":rangeExpansion?"بداية توسع نطاق مع ارتفاع الفوليوم (Range Expansion)": "",emaExtended?"تمدد سعري مرتفع عن EMA20 ("+fmt(emaDistanceAtr,2)+" ATR)":""].filter(Boolean).join(" · ");
  const decisionDetails="LONG خام "+ls.totalPoints+" → نهائي "+longScore+"% (أثر الرادار "+ls.postBreakImpact+") ["+ls.parts.join("، ")+"] · SHORT خام "+ss.totalPoints+" → نهائي "+shortScore+"% (أثر الرادار "+ss.postBreakImpact+") ["+ss.parts.join("، ")+"]"+(decisionAlerts?" · "+decisionAlerts:"");
- const reason=side==="NO TRADE"?"NO TRADE — "+blockers[0]+(blockers.length>1?"؛ "+blockers.slice(1).join("؛ "):"")+" · "+decisionDetails:"إشارة "+side+" · "+selectedReasons.join("، ")+" · الدرجة "+higher+"% والفارق "+gap+" نقطة."+(decisionAlerts?" · "+decisionAlerts:"");
+ let reason=side==="NO TRADE"?"NO TRADE — "+blockers[0]+(blockers.length>1?"؛ "+blockers.slice(1).join("؛ "):"")+" · "+decisionDetails:"إشارة "+side+" · "+selectedReasons.join("، ")+" · الدرجة "+higher+"% والفارق "+gap+" نقطة."+(decisionAlerts?" · "+decisionAlerts:"");
  const sharedLevels=side!=="NO TRADE"
   ?buildSharedTradeLevels({direction:side,entry,atr:a,support,resistance})
   :null;
@@ -372,6 +372,7 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  const riskDistance=sharedLevels?.valid?sharedLevels.riskDistance:0;
  const finalSide:Side=side!=="NO TRADE"&&sharedLevels?.valid?side:"NO TRADE",confidence=higher;
  if(side!=="NO TRADE"&&!sharedLevels?.valid)blockers.push(sharedLevels?.reason??"تعذر بناء خطة مخاطرة صالحة.");
+ if(finalSide==="NO TRADE"&&side!=="NO TRADE")reason="NO TRADE — "+blockers.join("؛ ");
   const counterTrend=(finalSide==="LONG"&&(trendDown(s.trend4h)||trendDown(s.trend1h)))||(finalSide==="SHORT"&&(trendUp(s.trend4h)||trendUp(s.trend1h)));
   const breakAligned=finalSide==="LONG"?(tracker.type==="BROKEN_RESISTANCE"&&["retest-confirmed","retest-bounce"].includes(tracker.status??"")):(tracker.type==="BROKEN_SUPPORT"&&["retest-confirmed","retest-rejection"].includes(tracker.status??""));
   const trend4Aligned=finalSide==="LONG"?s.trend4h.direction==="صاعد":s.trend4h.direction==="هابط";
