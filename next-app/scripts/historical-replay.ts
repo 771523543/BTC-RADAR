@@ -93,6 +93,19 @@ async function main() {
       noTrade: decisions.filter(d => d.decision === "NO TRADE").length,
       averageLongScore: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.longScore, 0) / decisions.length).toFixed(2)) : null,
       averageShortScore: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.shortScore, 0) / decisions.length).toFixed(2)) : null,
+      scoreComponents: {
+        averageLongPositive: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.longPositive, 0) / decisions.length).toFixed(2)) : null,
+        averageShortPositive: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.shortPositive, 0) / decisions.length).toFixed(2)) : null,
+        averageLongDeductions: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.longDeductions, 0) / decisions.length).toFixed(2)) : null,
+        averageShortDeductions: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.shortDeductions, 0) / decisions.length).toFixed(2)) : null,
+      },
+      directionalCandidates: {
+        longScoreAboveShort: decisions.filter(d => d.longScore > d.shortScore).length,
+        shortScoreAboveLong: decisions.filter(d => d.shortScore > d.longScore).length,
+        tiedScores: decisions.filter(d => d.shortScore === d.longScore).length,
+        longAt60Gap15BeforeOtherBlockers: decisions.filter(d => d.longScore > d.shortScore && d.longScore >= 60 && d.gapPoints >= 15).length,
+        shortAt60Gap15BeforeOtherBlockers: decisions.filter(d => d.shortScore > d.longScore && d.shortScore >= 60 && d.gapPoints >= 15).length,
+      },
       overallTrend: {
         bullish: decisions.filter(d => d.overallTrend.includes("صاعد")).length,
         bearish: decisions.filter(d => d.overallTrend.includes("هابط")).length,
@@ -118,6 +131,10 @@ async function main() {
           activatedShort: rows.filter(d => d.decision === "SHORT").length,
           averageLongScore: rows.length ? Number((rows.reduce((sum, d) => sum + d.longScore, 0) / rows.length).toFixed(2)) : null,
           averageShortScore: rows.length ? Number((rows.reduce((sum, d) => sum + d.shortScore, 0) / rows.length).toFixed(2)) : null,
+          averageLongPositive: rows.length ? Number((rows.reduce((sum, d) => sum + d.longPositive, 0) / rows.length).toFixed(2)) : null,
+          averageShortPositive: rows.length ? Number((rows.reduce((sum, d) => sum + d.shortPositive, 0) / rows.length).toFixed(2)) : null,
+          averageLongDeductions: rows.length ? Number((rows.reduce((sum, d) => sum + d.longDeductions, 0) / rows.length).toFixed(2)) : null,
+          averageShortDeductions: rows.length ? Number((rows.reduce((sum, d) => sum + d.shortDeductions, 0) / rows.length).toFixed(2)) : null,
         };
       }),
       topNoTradeBlockers: [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, count]) => ({ reason, count })),
