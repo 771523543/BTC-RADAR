@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
-import { analyze, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -302,6 +302,42 @@ test("unsigned feature importance and OI delta sign do not change LONG/SHORT sco
   assert.equal(risingOi.finalSignalMetrics.flowBreakPct, fallingOiAndUnsignedWeights.finalSignalMetrics.flowBreakPct);
   assert.equal(fallingOiAndUnsignedWeights.trainedWeightBias, 0);
   assert.equal(fallingOiAndUnsignedWeights.trainedWeightAdjustment, 0);
+});
+
+
+test("detects a closed support break from original pivot identity even after price moves below it", () => {
+  const levels = [
+    { price: 98, side: "support" as const },
+    { price: 102, side: "resistance" as const },
+  ];
+  assert.deepEqual(findCrossedLevel(levels, 100, 97), {
+    type: "BROKEN_SUPPORT",
+    level: 98,
+  });
+});
+
+test("detects a closed resistance breakout from original pivot identity even after price moves above it", () => {
+  const levels = [
+    { price: 98, side: "support" as const },
+    { price: 102, side: "resistance" as const },
+  ];
+  assert.deepEqual(findCrossedLevel(levels, 100, 103), {
+    type: "BROKEN_RESISTANCE",
+    level: 102,
+  });
+});
+
+test("detects an intrabar breach without mislabeling it as a closed break", () => {
+  const levels = [
+    { price: 98, side: "support" as const },
+    { price: 102, side: "resistance" as const },
+  ];
+  assert.deepEqual(findCrossedLevel(levels, 98.5, 97.5), {
+    type: "BROKEN_SUPPORT",
+    level: 98,
+  });
+  assert.equal(findCrossedLevel(levels, 97.5, 97.2), null);
+  assert.equal(findCrossedLevel(levels, 103, 104), null);
 });
 
 test("uses the pattern signal candle volume, not the later confirmation candle volume", () => {
