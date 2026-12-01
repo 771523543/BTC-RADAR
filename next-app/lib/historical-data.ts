@@ -73,11 +73,14 @@ export async function loadHistoricalDataset(days = 30): Promise<HistoricalDatase
   }
   const endTime = Date.now();
   const startTime = endTime - days * 24 * 60 * 60 * 1000;
+  // Load 10 extra days of 4H context so EMA50 is already warmed up
+  // when the 15m replay reaches its first eligible decision candle.
+  const h4WarmupStart = startTime - 10 * 24 * 60 * 60 * 1000;
   const [m5, m15, h1, h4] = await Promise.all([
     fetchCandles("5m", startTime, endTime),
     fetchCandles("15m", startTime, endTime),
     fetchCandles("1h", startTime, endTime),
-    fetchCandles("4h", startTime, endTime),
+    fetchCandles("4h", h4WarmupStart, endTime),
   ]);
   if (m15.length < 260 || m5.length < 25 || h1.length < 50 || h4.length < 50) {
     throw new Error("البيانات التاريخية غير كافية لتشغيل محرك Instant دون اختلاق بيانات.");
