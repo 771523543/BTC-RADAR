@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { loadHistoricalDataset } from "../lib/historical-data";
+import type { HistoricalDataset } from "../lib/historical-data";
 import { runInstantHistoricalBacktest } from "../lib/historical-strategy";
 import type { TrainedWeights } from "../lib/strategy-engine";
 import type { TradingMode } from "../lib/market";
@@ -19,15 +19,15 @@ if (weights.symbol !== "BTCUSDT" || weights.timeframe !== "15m" || !weights.weig
   throw new Error("btc-weights.json does not contain a valid BTCUSDT 15m model.");
 }
 
-console.log("Loading Binance USDⓈ-M Futures historical data...");
-const dataset = await loadHistoricalDataset(days);
+console.log("Loading the downloaded official Binance USDⓈ-M Futures archive dataset...");
+const dataset = JSON.parse(await readFile(new URL("../historical-dataset.json", import.meta.url), "utf8")) as HistoricalDataset;
 console.log("Running the production Instant decision engine in walk-forward mode...");
 
 const result = runInstantHistoricalBacktest({
   marketCandles: dataset.marketCandles,
   funding: dataset.funding,
   openInterest: dataset.openInterest,
-  oiMode: dataset.openInterest.length ? "4h-proxy" : "none",
+  oiMode: "none",
   weights,
   mode,
   frame: "15m",
