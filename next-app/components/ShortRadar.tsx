@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {binance,calculateLevels,parseCandles,type Candle} from "@/lib/market";
+import {calculateLevels,fetchFuturesSnapshot,type Candle} from "@/lib/market";
 
 type Data={price:number;mark:number;m5:Candle[];m15:Candle[];h1:Candle[];h4:Candle[];time:number};
 type Watch={
@@ -35,12 +35,8 @@ export default function ShortRadar(){
   let on=true;
   const load=async()=>{
    try{
-    const [t,m,a,b,c,e]=await Promise.all([
-     binance<{price:string}>("futures","/fapi/v1/ticker/price?symbol=BTCUSDT"),
-     binance<{markPrice:string}>("futures","/fapi/v1/premiumIndex?symbol=BTCUSDT"),
-     ...["5m","15m","1h","4h"].map(x=>binance<unknown[][]>("futures",`/fapi/v1/klines?symbol=BTCUSDT&interval=${x}&limit=180`))
-    ]);
-    if(on){setD({price:+t.price,mark:+m.markPrice,m5:parseCandles(a),m15:parseCandles(b),h1:parseCandles(c),h4:parseCandles(e),time:Date.now()});setError("");}
+    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],180);
+    if(on){setD({price:snapshot.price,mark:snapshot.markPrice,m5:snapshot.candles["5m"],m15:snapshot.candles["15m"],h1:snapshot.candles["1h"],h4:snapshot.candles["4h"],time:snapshot.fetchedAt});setError("");}
    }catch{if(on)setError("تعذر جلب بيانات العقود الآجلة؛ نحاول التحديث تلقائيًا.");}
   };
   void load();const id=setInterval(load,15000);
