@@ -510,10 +510,11 @@ useEffect(()=>{
 useEffect(()=>{
  if(!data||!plan)return;
  const candle=data.candles[data.candles.length-1];if(!candle)return;
+ const currentPrice=livePrice&&livePrice>0?livePrice:data.price;
  const volumeBase=data.candles.slice(-21,-1).reduce((sum,x)=>sum+(Number.isFinite(x.volume)?x.volume:0),0)/Math.max(1,data.candles.slice(-21,-1).length);
  const volumeRatio=volumeBase>0&&Number.isFinite(candle.volume)?candle.volume/volumeBase:0;
- const dist=(level:number|null)=>level!==null&&Number.isFinite(level)&&data.price>0?Math.abs(data.price-level):null;
- const overrun=(level:number|null)=>level!==null&&Number.isFinite(level)?data.price<level?level-data.price:data.price>level?data.price-level:0:0;
+ const dist=(level:number|null)=>level!==null&&Number.isFinite(level)&&currentPrice>0?Math.abs(currentPrice-level):null;
+ const overrun=(level:number|null)=>level!==null&&Number.isFinite(level)?currentPrice<level?level-currentPrice:currentPrice>level?currentPrice-level:0:0;
  const events:ReportEvent[]=[];
  const reasons:string[]=[];
  const interpretations:string[]=[];
@@ -537,7 +538,7 @@ useEffect(()=>{
    const vr=base>0&&Number.isFinite(x.volume)?fmt(x.volume/base,2)+"× متوسط 20 شمعة":"غير متاح";
    return label+" "+candleLabel(x)+" | O "+fmt(x.open)+" · H "+fmt(x.high)+" · L "+fmt(x.low)+" · C "+fmt(x.close)+" · المدى "+fmt(range)+" USDT · الفوليوم "+vr;
   };
-  const fourCandleReport=[...closedThree.map((x,i)=>candleLine(x,["C-3","C-2","C-1"][i])),liveNow?"C0 الحالية (حية/غير مغلقة) | O "+fmt(liveNow.open)+" · H "+fmt(liveNow.high)+" · L "+fmt(liveNow.low)+" · السعر الحالي "+fmt(data.price)+" · المدى حتى الآن "+fmt(Math.max(0,liveNow.high-liveNow.low))+" USDT · الفوليوم الجزئي "+(Number.isFinite(liveNow.volume)?fmt(liveNow.volume,3):"غير متاح")+" (لا يُقارن كحجم نهائي)":"C0 الحالية: غير متاحة في بيانات الشموع الحالية"].join(" || ");
+  const fourCandleReport=[...closedThree.map((x,i)=>candleLine(x,["C-3","C-2","C-1"][i])),liveNow?"C0 الحالية (حية/غير مغلقة) | O "+fmt(liveNow.open)+" · H "+fmt(liveNow.high)+" · L "+fmt(liveNow.low)+" · السعر الحالي "+fmt(currentPrice)+" · المدى حتى الآن "+fmt(Math.max(0,liveNow.high-liveNow.low))+" USDT · الفوليوم الجزئي "+(Number.isFinite(liveNow.volume)?fmt(liveNow.volume,3):"غير متاح")+" (لا يُقارن كحجم نهائي)":"C0 الحالية: غير متاحة في بيانات الشموع الحالية"].join(" || ");
   const contextThree=closedThree.length===3&&closedThree[0].close<closedThree[1].close&&closedThree[1].close<closedThree[2].close?"السياق المغلق: دفع صاعد متدرج":closedThree.length===3&&closedThree[0].close>closedThree[1].close&&closedThree[1].close>closedThree[2].close?"السياق المغلق: دفع هابط متدرج":"السياق المغلق: تداخل/تذبذب أو حركة غير متسلسلة";
   const patternState=plan.patternType==="حيرة"?"النموذج السابق "+plan.patternAr+" حيرة/تردد، ولا يمنح اتجاهاً مستقلاً":plan.confirmationStatus==="confirmed"?"النموذج السابق "+plan.patternAr+" مؤكد وفق شمعة التأكيد الأخيرة":plan.confirmationStatus==="weak"?"النموذج السابق "+plan.patternAr+" ضعيف السياق ولا يُعد إشارة اتجاهية":plan.confirmationStatus==="failed"?"النموذج السابق "+plan.patternAr+" فشل":plan.pattern?"النموذج السابق "+plan.patternAr+" بانتظار التأكيد":"لا يوجد نموذج سابق مكتمل";
   reasons.push("لقطة الشموع الأربع: "+fourCandleReport+". "+contextThree+". C0 متابعة حية فقط وليست إغلاقاً مؤكداً. ");
@@ -572,7 +573,7 @@ useEffect(()=>{
     events.push("RETEST_OR_RECLAIM");
     reasons.push("حدث اختبار المستوى المرجعي: "+tracker.detail);
     interpretations.push(tracker.status==="retest-bounce"?"ارتداد صاعد موثق: قاع الشمعة اختبر نطاق المقاومة المخترقة ثم أُغلق السعر فوقها؛ يدعم بقاء الاختراق ما لم يُستعد المستوى هبوطاً.":tracker.status==="retest-rejection"?"رفض هابط موثق: قمة الشمعة اختبرت نطاق الدعم المكسور ثم أُغلق السعر دونه؛ يدعم استمرار الكسر ما لم يستعد السعر المستوى.":tracker.status==="retest-confirmed"?"إعادة الاختبار دعمت اتجاه الكسر وفق شروط الإغلاق والفوليوم.":tracker.status==="reclaimed"?"استعادة المستوى تبطل فرضية استمرار الكسر الحالي.":"السعر عاد إلى نطاق المستوى؛ النتيجة لم تُحسم بعد.");
-    figures.push("المستوى المرجعي: "+fmt(tracker.level??0)+" USDT · High: "+fmt(candle.high)+" · Low: "+fmt(candle.low)+" · Close: "+fmt(candle.close)+" · الفوليوم: "+fmt(volumeRatio,2)+"× المتوسط · السعر الحالي: "+fmt(data.price)+" USDT.");
+    figures.push("المستوى المرجعي: "+fmt(tracker.level??0)+" USDT · High: "+fmt(candle.high)+" · Low: "+fmt(candle.low)+" · Close: "+fmt(candle.close)+" · الفوليوم: "+fmt(volumeRatio,2)+"× المتوسط · السعر الحالي: "+fmt(currentPrice)+" USDT.");
     followUps.push(tracker.status==="retest-bounce"?"السيناريو التالي: استمرار الثبات أعلى المقاومة المخترقة يترك مجالاً لمواصلة الصعود؛ إغلاق لاحق أسفل المستوى يلغي فرضية الارتداد.":tracker.status==="retest-rejection"?"السيناريو التالي: استمرار الإغلاق أسفل الدعم المكسور يدعم متابعة الهبوط؛ إغلاق لاحق أعلى المستوى يلغي فرضية الرفض.":"انتظر إغلاق الشمعة لتحديد رفض المستوى أو استعادته، ولا تعتبر مجرد الملامسة تأكيداً.");
    }
   }
@@ -617,7 +618,7 @@ useEffect(()=>{
  const eventNames:Record<ReportEvent,string>={CANDLE_CLOSE:"إغلاق شمعة",OPEN_TRADE:"فتح إشارة",SUPPORT_BREAK:"كسر دعم",RESISTANCE_BREAK:"اختراق مقاومة",RETEST_OR_RECLAIM:"إعادة اختبار / استعادة",TRADE_CLOSED_OR_EXPIRED:"نتيجة إشارة",STREAK_GUARD:"حارس الخسائر"};
  const title=events.map(x=>eventNames[x]).join(" + ");
  const timestamp=Date.now();
- const price=Number.isFinite(data.price)?data.price:candle.close;
+ const price=Number.isFinite(currentPrice)?currentPrice:candle.close;
  // Build the same point-in-time snapshot for every event, including break/retest-only reports.
  const reportClosed=data.candles.slice(-3);
  const reportLive=data.chartCandles.find(x=>x.time>candle.time)??null;
@@ -655,7 +656,7 @@ useEffect(()=>{
  const next=[report,...eventReports].slice(0,100);
  setEventReports(next);
  try{localStorage.setItem("btc-radar-event-reports-v1",JSON.stringify(next));localStorage.setItem("btc-radar-event-dedupe-v1",JSON.stringify(Array.from(reportDedupeRef.current).slice(-250)));}catch{}
-},[data,plan,frame,signalLog]);
+},[data,livePrice,plan,frame,signalLog]);
 
 const load=useCallback(async()=>{try{
  const snapshot=await fetchFuturesSnapshot([frame,"4h","1h","15m"],240);
