@@ -1,6 +1,6 @@
 "use client";
 import { MODES, calculateLevels, fetchFuturesSnapshot, subscribeBinanceLive, type TradingMode } from "@/lib/market";
-import { buildSharedTradeLevels } from "@/lib/trade-engine";
+import { advanceManagedTrade, buildSharedTradeLevels } from "@/lib/trade-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Frame = "5m" | "15m" | "1h" | "4h";
@@ -415,7 +415,7 @@ export default function InstantBTCPage(){
 const[mode,setMode]=useState<TradingMode>("balanced");
 const[livePrice,setLivePrice]=useState<number|null>(null),[liveStatus,setLiveStatus]=useState<"live"|"reconnecting">("reconnecting"),[liveUpdatedAt,setLiveUpdatedAt]=useState(0),[liveClock,setLiveClock]=useState(Date.now()),[liveKline,setLiveKline]=useState<{time:number;closeTime:number;open:number;high:number;low:number;close:number;volume:number;closed:boolean}|null>(null),[lastClosedKline,setLastClosedKline]=useState<{time:number;closeTime:number;open:number;high:number;low:number;close:number;volume:number;closed:boolean}|null>(null),[priceDirection,setPriceDirection]=useState<"up"|"down"|"flat">("flat"),[liveUsingFallback,setLiveUsingFallback]=useState(false);
 const livePriceRef=useRef<number|null>(null),liveUpdatedRef=useRef(0),liveStatusRef=useRef<"live"|"reconnecting">("reconnecting");
-type AutoTradeLog={id:string;time:number;openedAt:number;closedAt?:number;frame:Frame;side:"LONG"|"SHORT";entry:number;sl:number;tp1:number;tp2:number;qty:number;riskAmount:number;notional:number;status:"مفتوحة"|"حقق الهدف TP1 ✅"|"ضرب الوقف SL ❌"|"إشارة قديمة · لم تُنفذ";closePrice?:number;pnl?:number;snapshot:{price:number;mark:number;funding:number;oi:number;oiDelta:number|null;rsi:number;ema20:number;ema50:number;atr:number;volume:number;volumeAverage:number;volumeRatio:number;longScore:number;shortScore:number;longReasons:string[];shortReasons:string[];trend1h:string;trend4h:string;support:number|null;resistance:number|null;postBreakStatus:string;postBreakQuality:number;pattern:string;reason:string;candle:{time:number;open:number;high:number;low:number;close:number;volume:number}}};
+type AutoTradeLog={id:string;time:number;openedAt:number;closedAt?:number;frame:Frame;side:"LONG"|"SHORT";entry:number;sl:number;tp1:number;tp2:number;qty:number;remainingQty?:number;tp1Hit?:boolean;realizedPnl?:number;riskAmount:number;notional:number;status:"مفتوحة"|"حقق TP1 جزئياً"|"حقق TP2 كاملاً"|"ضرب الوقف SL ❌"|"إشارة قديمة · لم تُنفذ";closePrice?:number;pnl?:number;snapshot:{price:number;mark:number;funding:number;oi:number;oiDelta:number|null;rsi:number;ema20:number;ema50:number;atr:number;volume:number;volumeAverage:number;volumeRatio:number;longScore:number;shortScore:number;longReasons:string[];shortReasons:string[];trend1h:string;trend4h:string;support:number|null;resistance:number|null;postBreakStatus:string;postBreakQuality:number;pattern:string;reason:string;candle:{time:number;open:number;high:number;low:number;close:number;volume:number}}};
  const[frame,setFrame]=useState<Frame>("15m"),[data,setData]=useState<Data|null>(null),[oiDelta,setOiDelta]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[copied,setCopied]=useState(false),[sessionCapital,setSessionCapital]=useState("10000"),[signalLog,setSignalLog]=useState<AutoTradeLog[]>([]),oiRef=useRef<number|null>(null),lastLoggedRef=useRef<string>("");
 const[trainedWeights,setTrainedWeights]=useState<TrainedWeights|null>(null),[trainedWeightsStatus,setTrainedWeightsStatus]=useState("جارٍ تحميل الأوزان المدربة...");
 useEffect(()=>{let active=true;const applyPrice=(value:number,fallback:boolean)=>{if(!active||!Number.isFinite(value)||value<=0)return;const previous=livePriceRef.current;if(previous!==null&&value!==previous)setPriceDirection(value>previous?"up":"down");livePriceRef.current=value;liveUpdatedRef.current=Date.now();setLivePrice(value);setLiveUpdatedAt(liveUpdatedRef.current);setLiveUsingFallback(fallback);};const unsubscribe=subscribeBinanceLive(update=>{if(!active)return;liveStatusRef.current=update.status;setLiveStatus(update.status);if(update.price!==undefined)applyPrice(update.price,false);if(update.kline){setLiveKline(update.kline);if(update.kline.closed)setLastClosedKline(update.kline);}});const fallback=async()=>{try{const snapshot=await fetchFuturesSnapshot(["15m"],1);if(!active)return;const row=snapshot.candles["15m"]?.[0];if(row){const candle={...row,closed:row.closeTime<snapshot.fetchedAt};setLiveKline(candle);if(candle.closed)setLastClosedKline(candle);}if(liveStatusRef.current!=="live"||Date.now()-liveUpdatedRef.current>=12000)applyPrice(snapshot.price,true);}catch{if(active){liveStatusRef.current="reconnecting";setLiveStatus("reconnecting");}}};void fallback();const fallbackId=setInterval(()=>{if(liveStatusRef.current!=="live"||Date.now()-liveUpdatedRef.current>=12000)void fallback();},12000);const clockId=setInterval(()=>setLiveClock(Date.now()),1000);return()=>{active=false;unsubscribe();clearInterval(fallbackId);clearInterval(clockId);};},[]);
@@ -489,7 +489,7 @@ useEffect(()=>{
   if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(notional)||notional<=0)return;
   const priorVolumes=data.candles.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite);
   const volumeAverage=priorVolumes.length?priorVolumes.reduce((a,b)=>a+b,0)/priorVolumes.length:0;
-  const trade:AutoTradeLog={id,time:candle.time,openedAt:Date.now(),frame,side:plan.evaluation.decision as "LONG"|"SHORT",entry,sl,tp1,tp2,qty,riskAmount:qty*distance,notional,status:"مفتوحة",
+  const trade:AutoTradeLog={id,time:candle.time,openedAt:Date.now(),frame,side:plan.evaluation.decision as "LONG"|"SHORT",entry,sl,tp1,tp2,qty,remainingQty:qty,tp1Hit:false,realizedPnl:0,riskAmount:qty*distance,notional,status:"مفتوحة",
    snapshot:{price:entry,mark:data.mark,funding:data.funding,oi:data.oi,oiDelta:data.oiDelta,rsi:plan.rsi,ema20:plan.ema20,ema50:plan.ema50,atr:plan.atr,volume:candle.volume,volumeAverage,volumeRatio:volumeAverage>0?candle.volume/volumeAverage:0,longScore:plan.evaluation.longPct,shortScore:plan.evaluation.shortPct,longReasons:plan.longReasons,shortReasons:plan.shortReasons,trend1h:plan.trend1h,trend4h:plan.overallTrend,support:plan.support,resistance:plan.resistance,postBreakStatus:plan.postBreakStatus,postBreakQuality:plan.postBreakQuality,pattern:plan.pattern,reason:plan.reason,candle:{time:candle.time,open:candle.open,high:candle.high,low:candle.low,close:candle.close,volume:candle.volume}}};
   lastLoggedRef.current=id;
   const next=[trade,...saved].slice(0,200);
@@ -499,15 +499,7 @@ useEffect(()=>{
 useEffect(()=>{
   const price=livePrice&&livePrice>0?livePrice:data?.price;
   if(!price||!signalLog.length)return;
-  const next=signalLog.map(x=>{
-   if(x.status!=="مفتوحة")return x;
-   const hitSl=x.side==="LONG"?price<=x.sl:price>=x.sl;
-   const hitTp=x.side==="LONG"?price>=x.tp1:price<=x.tp1;
-   if(!hitSl&&!hitTp)return x;
-   // If the live feed jumps across both levels between updates, record the conservative stop-first outcome.
-   const closePrice=hitSl?x.sl:x.tp1,pnl=(x.side==="LONG"?closePrice-x.entry:x.entry-closePrice)*x.qty;
-   return {...x,status:hitSl?"ضرب الوقف SL ❌" as const:"حقق الهدف TP1 ✅" as const,closedAt:Date.now(),closePrice,pnl};
-  });
+  const next=signalLog.map(x=>advanceManagedTrade(x,price));
   if(next.some((x,i)=>x.status!==signalLog[i]?.status)){
    setSignalLog(next);
    try{localStorage.setItem("btc-radar-signal-log-v1",JSON.stringify(next));window.dispatchEvent(new Event("btc-radar-paper-trades-updated"));}catch{}
