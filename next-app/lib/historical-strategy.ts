@@ -66,8 +66,8 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     if (marketCandles["5m"].length < 25 || marketCandles["15m"].length < 25 ||
         marketCandles["1h"].length < 50 || marketCandles["4h"].length < 50) return null;
 
-    const fundingPoint = latestAt(sortedFunding, asOfTime);
-    const oiPoint = input.oiMode === "15m" || input.oiMode === "4h-proxy" ? latestAt(sortedOi, asOfTime) : null;
+    const fundingPoint = latestAt(sortedFunding, last.closeTime);
+    const oiPoint = input.oiMode === "15m" || input.oiMode === "4h-proxy" ? latestAt(sortedOi, last.closeTime) : null;
     const oiIndex = oiPoint ? sortedOi.indexOf(oiPoint) : -1;
     const priorOi = oiIndex > 0 ? sortedOi[oiIndex - 1] : null;
     // Apply an OI change only to the first 15m decision after each observation.
@@ -93,7 +93,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     };
     const plan = analyze(data, frame, tracker, input.weights ?? null,
       input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
-      mode, asOfTime);
+      mode, asOfTime, true);
     if (plan.evaluation.decision === "NO TRADE") return null;
 
     const direction = plan.evaluation.decision;
