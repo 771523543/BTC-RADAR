@@ -424,7 +424,7 @@ const chartContainerRef=useRef<HTMLDivElement|null>(null),chartRef=useRef<any>(n
 const[eventReports,setEventReports]=useState<EventReport[]>([]),[reportFilter,setReportFilter]=useState<"all"|"candles"|"levels"|"trades">("all"),[reportCopied,setReportCopied]=useState(false);
 const reportDedupeRef=useRef<Set<string>>(new Set()),reportOpenedRef=useRef<Set<string>>(new Set()),reportStatusRef=useRef<Map<string,string>>(new Map()),reportBreakRef=useRef<string>(""),reportStreakGuardRef=useRef(false),reportReadyRef=useRef(false);
 const breakTrackerRef=useRef<BreakTracker>({frame:"15m",level:null,type:null,status:null,remaining:0,lastCandleTime:0,detail:"",impactLong:0,impactShort:0});
-const plan=useMemo(()=>data?analyze(data,frame,breakTrackerRef.current,trainedWeights,trainedWeightsStatus,mode):null,[data,frame,trainedWeights,trainedWeightsStatus,mode]),tradeable=!!plan&&plan.evaluation.decision!=="NO TRADE";
+const plan=useMemo(()=>data?analyze({...data,price:livePrice??data.price},frame,breakTrackerRef.current,trainedWeights,trainedWeightsStatus,mode):null,[data,livePrice,frame,trainedWeights,trainedWeightsStatus,mode]),tradeable=!!plan&&plan.evaluation.decision!=="NO TRADE";
 const candleReadout=useMemo(()=>{
  if(!data||!plan)return null;
  const closed=data.candles.slice(-3);
