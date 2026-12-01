@@ -78,8 +78,27 @@ async function main() {
       const blocker = diagnostic.reason.replace(/^NO TRADE — /, "").split(" · ")[0].split("؛")[0].trim();
       blockers.set(blocker, (blockers.get(blocker) ?? 0) + 1);
     }
+    const activationScore = mode === "conservative" ? 70 : mode === "balanced" ? 60 : 55;
+    const activationGap = mode === "conservative" ? 25 : mode === "balanced" ? 15 : 10;
+    const eligibleCandidates = decisions.filter(d => {
+      const longWins = d.longScore > d.shortScore;
+      const shortWins = d.shortScore > d.longScore;
+      return (longWins && d.longScore >= activationScore && d.gapPoints >= activationGap) ||
+        (shortWins && d.shortScore >= activationScore && d.gapPoints >= activationGap);
+    });
+    const candidateBlockers = new Map<string, number>();
+    for (const diagnostic of eligibleCandidates) {
+      if (diagnostic.decision !== "NO TRADE") continue;
+      const reason = diagnostic.reason.replace(/^NO TRADE — /, "").split(" · LONG خام ")[0];
+      for (const blocker of reason.split("؛").map(x => x.trim()).filter(Boolean)) {
+        candidateBlockers.set(blocker, (candidateBlockers.get(blocker) ?? 0) + 1);
+      }
+    }
     const directionalDiagnostics = {
       evaluatedDecisions: decisions.length,
+      eligibleCandidatesBeforeNonScoreBlockers: eligibleCandidates.length,
+      eligibleCandidatesActivated: eligibleCandidates.filter(d => d.decision !== "NO TRADE").length,
+      eligibleCandidatesBlockedByReason: [...candidateBlockers.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
       longHigherScore: decisions.filter(d => d.longScore > d.shortScore).length,
       shortHigherOrTiedScore: decisions.filter(d => d.longScore <= d.shortScore).length,
       longEligible55Gap10: decisions.filter(d => d.longScore > d.shortScore && d.longScore >= 55 && d.gapPoints >= 10).length,
