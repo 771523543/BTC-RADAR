@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
-import { analyze, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -302,4 +302,67 @@ test("unsigned feature importance and OI delta sign do not change LONG/SHORT sco
   assert.equal(risingOi.finalSignalMetrics.flowBreakPct, fallingOiAndUnsignedWeights.finalSignalMetrics.flowBreakPct);
   assert.equal(fallingOiAndUnsignedWeights.trainedWeightBias, 0);
   assert.equal(fallingOiAndUnsignedWeights.trainedWeightAdjustment, 0);
+});
+
+test("uses the pattern signal candle volume, not the later confirmation candle volume", () => {
+  const base: C[] = Array.from({ length: 20 }, (_, i) => ({
+    time: i * 900_000,
+    closeTime: (i + 1) * 900_000 - 1,
+    open: 100,
+    high: 100.2,
+    low: 99.8,
+    close: 100,
+    volume: 100,
+  }));
+  const buildPatternCandles = (signalVolume: number, confirmationVolume: number): C[] => [
+    ...base,
+    {
+      time: 20 * 900_000,
+      closeTime: 21 * 900_000 - 1,
+      open: 101,
+      high: 101.2,
+      low: 99.8,
+      close: 100,
+      volume: 100,
+    },
+    {
+      time: 21 * 900_000,
+      closeTime: 22 * 900_000 - 1,
+      open: 99.8,
+      high: 101.6,
+      low: 99.7,
+      close: 101.4,
+      volume: signalVolume,
+    },
+    {
+      time: 22 * 900_000,
+      closeTime: 23 * 900_000 - 1,
+      open: 101.4,
+      high: 102,
+      low: 101.2,
+      close: 101.8,
+      volume: confirmationVolume,
+    },
+  ];
+  const context = {
+    support: 100,
+    resistance: 105,
+    nearSupport: true,
+    nearResistance: false,
+    sweepLow: false,
+    sweepHigh: false,
+    atr: 1,
+  };
+  const highSignalVolume = pattern(buildPatternCandles(200, 20), context);
+  const lowSignalVolume = pattern(buildPatternCandles(20, 200), context);
+
+  assert.equal(highSignalVolume.name, "Bullish Engulfing");
+  assert.equal(highSignalVolume.status, "confirmed");
+  assert.equal(highSignalVolume.volumeConfirmed, true);
+  assert.equal(highSignalVolume.score, 9);
+
+  assert.equal(lowSignalVolume.name, "Bullish Engulfing");
+  assert.equal(lowSignalVolume.status, "confirmed");
+  assert.equal(lowSignalVolume.volumeConfirmed, false);
+  assert.equal(lowSignalVolume.score, 9 * 0.65);
 });
