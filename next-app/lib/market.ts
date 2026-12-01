@@ -9,6 +9,64 @@ export type Market = "spot" | "futures";
 export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 export type Candle = { time: number; closeTime: number; open: number; high: number; low: number; close: number; volume: number };
 export type Level = { price: number; side: "support" | "resistance"; touches: number; timeframes: string[]; strength: string; flipped: boolean; score: number };
+export type FuturesMarketSnapshot = {
+  symbol: "BTCUSDT";
+  price: number;
+  markPrice: number;
+  fundingRate: number;
+  openInterest: number | null;
+  fetchedAt: number;
+  candles: Record<string, Candle[]>;
+};
+
+/**
+ * Canonical REST snapshot for every BTC RADAR surface.
+ * All consumers use the same Binance Futures endpoints, parsing and timestamp.
+ */
+export async function fetchFuturesSnapshot(
+  intervals: Interval[],
+  limit = 240,
+): Promise<FuturesMarketSnapshot> {
+  const uniqueIntervals = [...new Set(intervals)];
+  if (!uniqueIntervals.length || !Number.isInteger(limit) || limit < 1 || limit > 1500) {
+    throw new Error("إعدادات جلب بيانات السوق غير صالحة.");
+  }
+  const [ticker, premium, interest, ...rows] = await Promise.all([
+    binance<{ price: string }>("futures", "/fapi/v1/ticker/price?symbol=BTCUSDT"),
+    binance<{ markPrice: string; lastFundingRate: string }>("futures", "/fapi/v1/premiumIndex?symbol=BTCUSDT"),
+    binance<{ openInterest: string }>("futures", "/fapi/v1/openInterest?symbol=BTCUSDT"),
+    ...uniqueIntervals.map(interval =>
+      binance<unknown[][]>("futures", "/fapi/v1/klines?symbol=BTCUSDT&interval=" + interval + "&limit=" + limit)
+    ),
+  ]);
+  const price = Number(ticker.price);
+  const markPrice = Number(premium.markPrice);
+  const fundingRate = Number(premium.lastFundingRate);
+  const parsed = rows.map(parseCandles);
+  if (![price, markPrice, fundingRate].every(Number.isFinite) || price <= 0 || markPrice <= 0) {
+    throw new Error("وصلت بيانات سعر غير صالحة من Binance Futures.");
+  }
+  const candles: Record<string, Candle[]> = {};
+  uniqueIntervals.forEach((interval, index) => {
+    const valid = parsed[index].filter(c =>
+      [c.time, c.closeTime, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
+      c.open > 0 && c.high >= c.low && c.volume >= 0
+    );
+    if (!valid.length) throw new Error("لا توجد شموع صالحة للفريم " + interval + ".");
+    candles[interval] = valid;
+  });
+  const rawOi = Number(interest.openInterest);
+  return {
+    symbol: "BTCUSDT",
+    price,
+    markPrice,
+    fundingRate,
+    openInterest: Number.isFinite(rawOi) && rawOi > 0 ? rawOi : null,
+    fetchedAt: Date.now(),
+    candles,
+  };
+}
+
 
 const hosts = (market: Market) => market === "futures"
   ? ["https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com", "https://fapi3.binance.com"]
