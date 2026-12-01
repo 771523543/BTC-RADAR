@@ -455,13 +455,13 @@ const candleReadout=useMemo(()=>{
  const avgRecentRatio=items.slice(0,3).map(x=>x.ratio??0);
  const lowVolume=avg(avgRecentRatio)<.7;
  const context=rising?"دفع صاعد متدرج عبر الشموع الثلاث":falling?"دفع هابط متدرج عبر الشموع الثلاث":resistanceRejects>=2?"رفض متكرر قرب المقاومة خلال الشموع المغلقة":supportRejects>=2?"رفض متكرر قرب الدعم خلال الشموع المغلقة":c.close<b.close&&b.high>=a.high&&c.high<b.high?"تراجع بعد قمة محلية":lowVolume?"تذبذب مع سيولة ضعيفة نسبياً":"تذبذب/تداخل؛ لا يوجد تسلسل اتجاهي واضح";
- const livePrice=data.price,near=Math.max(plan.atr*.5,livePrice*.0015);
+ const currentPrice=livePrice??data.price,near=Math.max(plan.atr*.5,currentPrice*.0015);
  let liveState="تتابع الحركة داخل النطاق؛ لا يوجد اختبار قريب واضح";
  if(!live)liveState="بيانات الشمعة الحالية غير متاحة في آخر استجابة";
  else if(plan.postBreakStatus!=="none")liveState=plan.postBreakDetail;
- else if(plan.support!==null&&livePrice<plan.support)liveState="السعر الحالي أسفل الدعم الأقرب؛ الكسر اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
- else if(plan.resistance!==null&&livePrice>plan.resistance)liveState="السعر الحالي أعلى المقاومة الأقرب؛ الاختراق اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
- else if(plan.resistance!==null&&Math.abs(plan.resistance-livePrice)<=near)liveState="الشمعة الحالية تقترب من المقاومة "+fmt(plan.resistance)+"؛ ننتظر الإغلاق";
+ else if(plan.support!==null&&currentPrice<plan.support)liveState="السعر الحالي أسفل الدعم الأقرب؛ الكسر اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
+ else if(plan.resistance!==null&&currentPrice>plan.resistance)liveState="السعر الحالي أعلى المقاومة الأقرب؛ الاختراق اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
+ else if(plan.resistance!==null&&Math.abs(plan.resistance-currentPrice)<=near)liveState="الشمعة الحالية تقترب من المقاومة "+fmt(plan.resistance)+"؛ ننتظر الإغلاق";
  else if(plan.support!==null&&Math.abs(livePrice-plan.support)<=near)liveState="الشمعة الحالية تقترب من الدعم "+fmt(plan.support)+"؛ ننتظر الإغلاق";
  else if(plan.postBreakLevel!==null&&Math.abs(livePrice-plan.postBreakLevel)<=near)liveState="السعر يختبر المستوى المرجعي "+fmt(plan.postBreakLevel)+" لحظياً؛ لا تأكيد قبل الإغلاق";
  const capital=Number(sessionCapital),risk=plan.evaluation.riskPercent,validRisk=Number.isFinite(capital)&&capital>0&&Number.isFinite(risk)&&risk>0&&risk<=2;
@@ -470,7 +470,7 @@ const candleReadout=useMemo(()=>{
  const breakLabel=plan.postBreakStatus==="none"?"لا يوجد كسر نشط":plan.postBreakStatus==="instant"?"كسر/اختراق لحظي غير مؤكد":plan.postBreakStatus==="confirmed"?"كسر/اختراق مؤكد بانتظار إعادة الاختبار":plan.postBreakStatus==="retest"?"إعادة اختبار لحظية بانتظار الإغلاق":plan.postBreakStatus==="retest-confirmed"||plan.postBreakStatus==="retest-bounce"||plan.postBreakStatus==="retest-rejection"?"إعادة اختبار مؤكدة":plan.postBreakStatus==="reclaimed"?"استعادة المستوى وفشل الكسر":"انتهت متابعة الكسر";
  const summary="السياق: "+context+"؛ الحالية: "+liveState+". القرار "+plan.evaluation.decision+" — LONG "+plan.evaluation.longPct+"% / SHORT "+plan.evaluation.shortPct+"%، الفارق "+plan.evaluation.gapPoints+" نقطة (المطلوب "+plan.evaluation.minimumScore+"% وفارق "+plan.evaluation.minimumGapPoints+"). اتجاه 4H: "+plan.overallTrend+" و1H: "+plan.trend1h+"؛ POST-BREAK: "+breakLabel+". مخاطرة "+(validRisk?fmt(plan.evaluation.riskPercent,2)+"% = "+fmt(riskAmount!)+" USDT":"غير محسوبة بسبب مدخلات رأس المال")+". "+(plan.evaluation.decision==="NO TRADE"?"لا توجد إشارة مستوفية للشروط حالياً.":"الإشارة اجتازت شروط المحرك؛ تبقى إدارة الوقف والمخاطرة ضرورية.");
  return {items,context,liveState,summary};
-},[data,plan,sessionCapital]);
+},[data,livePrice,plan,sessionCapital]);
 useEffect(()=>{try{const raw=localStorage.getItem("btc-radar-event-reports-v1");if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed))setEventReports(parsed.slice(0,100));}const keys=localStorage.getItem("btc-radar-event-dedupe-v1");if(keys){const parsed=JSON.parse(keys);if(Array.isArray(parsed))reportDedupeRef.current=new Set(parsed.filter((x):x is string=>typeof x==="string"));}}catch{setEventReports([]);reportDedupeRef.current=new Set();}},[]);
 useEffect(()=>{try{const raw=localStorage.getItem("btc-radar-signal-log-v1");if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed)){const migrated=parsed.slice(0,500).filter((x:any)=>x&&typeof x==="object").map((x:any)=>{const snapshot=x.snapshot&&typeof x.snapshot==="object"?x.snapshot:{volumeRatio:0,longScore:0,shortScore:0,trend1h:"—",trend4h:"—",support:null,resistance:null};const normalized={...x,snapshot};return normalized.status==="مفتوحة"&&(!Number.isFinite(normalized.qty)||normalized.qty<=0)?{...normalized,status:"إشارة قديمة · لم تُنفذ"}:normalized;});setSignalLog(migrated);if(JSON.stringify(migrated)!==JSON.stringify(parsed))localStorage.setItem("btc-radar-signal-log-v1",JSON.stringify(migrated));}}}catch{setSignalLog([]);}},[]);
 useEffect(()=>{
