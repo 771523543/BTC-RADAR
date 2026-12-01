@@ -155,9 +155,9 @@ export function atr(candles: Candle[], period = 14): number {
   for (let i = period; i < ranges.length; i++) value = (value * (period - 1) + ranges[i]) / period;
   return value;
 }
-function frameLevels(candles: Candle[], frame: string, tolerance: number): Level[] {
+function frameLevels(candles: Candle[], frame: string, tolerance: number, asOfTime = Date.now()): Level[] {
   const c = candles
-    .filter(x => Number.isFinite(x.open) && Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.close) && x.closeTime < Date.now())
+    .filter(x => Number.isFinite(x.open) && Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.close) && x.closeTime < asOfTime)
     .slice(-240);
   if (c.length < 25) return [];
 
@@ -232,8 +232,8 @@ function frameLevels(candles: Candle[], frame: string, tolerance: number): Level
   }
   return result;
 }
-export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: Candle[], price: number) {
-  const closed = (items: Candle[]) => items.filter(x => x.closeTime < Date.now()).slice(-240);
+export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: Candle[], price: number, asOfTime = Date.now()) {
+  const closed = (items: Candle[]) => items.filter(x => x.closeTime < asOfTime).slice(-240);
   const baseAtr = atr(closed(m15));
   // Use a separate volatility tolerance for each timeframe, then require a
   // tighter price match before calling pivots the same shared level.
@@ -243,10 +243,10 @@ export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: C
   const t1h = toleranceFor(h1, 0.00022);
   const t4h = toleranceFor(h4, 0.0003);
   const all = [
-    ...frameLevels(m5, "5m", t5),
-    ...frameLevels(m15, "15m", t15),
-    ...frameLevels(h1, "1h", t1h),
-    ...frameLevels(h4, "4h", t4h),
+    ...frameLevels(m5, "5m", t5, asOfTime),
+    ...frameLevels(m15, "15m", t15, asOfTime),
+    ...frameLevels(h1, "1h", t1h, asOfTime),
+    ...frameLevels(h4, "4h", t4h, asOfTime),
   ].sort((a, b) => a.price - b.price);
 
   // Confluence is counted only when independently detected candle pivots
