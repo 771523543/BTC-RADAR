@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - nextjs-migration
+      - fix/shared-trade-engine-stage-1
     paths:
       - "next-app/**"
       - ".github/workflows/nextjs-check.yml"
