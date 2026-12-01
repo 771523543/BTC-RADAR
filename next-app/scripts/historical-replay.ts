@@ -103,6 +103,23 @@ async function main() {
         bearish: decisions.filter(d => d.trend1h === "هابط").length,
         neutral: decisions.filter(d => d.trend1h === "محايد").length,
       },
+      trend4h: {
+        bullish: decisions.filter(d => d.trend4h === "صاعد").length,
+        bearish: decisions.filter(d => d.trend4h === "هابط").length,
+        neutral: decisions.filter(d => d.trend4h === "محايد").length,
+      },
+      byTrend1h: ["صاعد", "هابط", "محايد"].map(direction => {
+        const rows = decisions.filter(d => d.trend1h === direction);
+        return {
+          direction,
+          decisions: rows.length,
+          longHigherScore: rows.filter(d => d.longScore > d.shortScore).length,
+          activatedLong: rows.filter(d => d.decision === "LONG").length,
+          activatedShort: rows.filter(d => d.decision === "SHORT").length,
+          averageLongScore: rows.length ? Number((rows.reduce((sum, d) => sum + d.longScore, 0) / rows.length).toFixed(2)) : null,
+          averageShortScore: rows.length ? Number((rows.reduce((sum, d) => sum + d.shortScore, 0) / rows.length).toFixed(2)) : null,
+        };
+      }),
       topNoTradeBlockers: [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, count]) => ({ reason, count })),
     };
     return {
