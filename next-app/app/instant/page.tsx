@@ -623,7 +623,7 @@ useEffect(()=>{
   followUps.push("استمر بتقييم كل إشارة على حدة وبنفس حد المخاطرة.");
  }
  if(!events.length)return;
- const eventNames:Record<ReportEvent,string>={CANDLE_CLOSE:"إغلاق شمعة",OPEN_TRADE:"فتح إشارة",SUPPORT_BREAK:"كسر دعم",RESISTANCE_BREAK:"اختراق مقاومة",RETEST_OR_RECLAIM:"إعادة اختبار / استعادة",TRADE_CLOSED_OR_EXPIRED:"نتيجة إشارة",STREAK_GUARD:"حارس الخسائر"};
+ const eventNames:Record<ReportEvent,string>={CANDLE_CLOSE:"إغلاق شمعة",OPEN_TRADE:"فتح إشارة",TP1_PARTIAL:"تحقق TP1 جزئياً",SUPPORT_BREAK:"كسر دعم",RESISTANCE_BREAK:"اختراق مقاومة",RETEST_OR_RECLAIM:"إعادة اختبار / استعادة",TRADE_CLOSED_OR_EXPIRED:"نتيجة إشارة",STREAK_GUARD:"حارس الخسائر"};
  const title=events.map(x=>eventNames[x]).join(" + ");
  const timestamp=Date.now();
  const price=Number.isFinite(currentPrice)?currentPrice:candle.close;
