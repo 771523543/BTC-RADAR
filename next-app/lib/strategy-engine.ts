@@ -82,7 +82,7 @@ export type FinalSignalMetrics={schema:string;core:{longPct:number;shortPct:numb
 export type Evaluation={decision:Side;longPct:number;shortPct:number;gapPoints:number;minimumScore:number;minimumGapPoints:number;mode:TradingMode;riskPercent:number;entry:number;sl:number;tp1:number;tp2:number;riskDistance:number;rewardRiskRatio:number;activationPassed:boolean};
 export type Plan={evaluation:Evaluation;signalLabel:string;mode:TradingMode;minimumScore:number;minimumGap:number;rangeTrading:boolean;rangePosition:number|null;trainedWeightBias:number;trainedWeightAdjustment:number;trainedWeightStatus:string;trainedWeightTopFeatures:string[];finalSignalMetrics:FinalSignalMetrics;side:Side;confidence:number;longScore:number;shortScore:number;longRaw:number;shortRaw:number;longPositive:number;shortPositive:number;longDeductions:number;shortDeductions:number;longImpact:number;shortImpact:number;postBreakStatus:string;postBreakDetail:string;postBreakLevel:number|null;postBreakType:BreakType|null;postBreakRemaining:number;longReasons:string[];shortReasons:string[];reason:string;entry:number;sl:number;tp1:number;tp2:number;riskDistance:number;atr:number;rangeWidth:number;rangeSqueeze:boolean;rangeExpansion:boolean;emaDistanceAtr:number;emaExtended:boolean;riskWarning:string;pattern:string;patternAr:string;patternType:string;patternScore:number;patternKind:"bull"|"bear"|"neutral";patternVolumeConfirmed:boolean;confirmation:number;confirmationStatus:string;confirmationDetail:string;volumeText:string;sweepText:string;fundingText:string;oiText:string;rsi:number;ema20:number;ema50:number;support:number|null;resistance:number|null;supportDistance:number|null;resistanceDistance:number|null;priceLocation:string;levelWarning:string;levelDetail:string;overallTrend:string;trend1h:string;counterTrend:boolean;chop:boolean;chopReason:string;lowLiquidity:boolean;postBreakEventType:string;postBreakConfirmation:string;postBreakElapsed:number;postBreakWindow:number;postBreakDistance:number|null;postBreakDistancePct:number|null;postBreakDistanceAtr:number|null;postBreakBand:number;postBreakBandLow:number|null;postBreakBandHigh:number|null;postBreakInvalidation:number|null;postBreakVolumeRatio:number;postBreakBreakoutVolumeRatio:number|null;postBreakTestVolumeRatio:number|null;postBreakVolumeState:string;postBreakWick:string;postBreakSweep:string;postBreakQuality:number;postBreakQualityFactors:string[];postBreakLifecycle:string;postBreakMachineText:string};
 export const clamp=(v:number,min=0,max=100)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):min;
-export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedWeights|null,trainedWeightsStatus:string,mode:TradingMode,asOfTime=Date.now()):Plan{
+export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedWeights|null,trainedWeightsStatus:string,mode:TradingMode,asOfTime=Date.now(),closedCandleOnly=false):Plan{
  const modeConfig=MODES[mode];
  const c=s.candles,last=c[c.length-1],closes=c.map(x=>x.close),a=atr(c),e20=ema(closes,20),e50=ema(closes,50),rv=rsi(closes);
  const safePrice=Number.isFinite(s.price)&&s.price>0?s.price:last.close,entry=safePrice;
@@ -213,13 +213,13 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
   }
  }
  // Keep the exact reference fixed while the radar is active; live price cannot silently replace it.
- if((!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceBelowSupport&&support!==null&&!(last.close<support)){
+ if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceBelowSupport&&support!==null&&!(last.close<support)){
   tracker.level=support;tracker.type="BROKEN_SUPPORT";tracker.status="instant";tracker.remaining=12;tracker.detail="كسر لحظي للدعم؛ السعر الحالي أسفل المستوى لكن آخر شمعة مغلقة لم تؤكد الكسر.";
- }else if((!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceAboveResistance&&resistance!==null&&!(last.close>resistance)){
+ }else if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceAboveResistance&&resistance!==null&&!(last.close>resistance)){
   tracker.level=resistance;tracker.type="BROKEN_RESISTANCE";tracker.status="instant";tracker.remaining=12;tracker.detail="اختراق لحظي للمقاومة؛ السعر الحالي أعلى المستوى لكن آخر شمعة مغلقة لم تؤكد الاختراق.";
  }
  const activeBreak=!!tracker.type&&tracker.level!==null&&tracker.status!=="reclaimed"&&tracker.status!=="expired";
- if(activeBreak&&tracker.status!=="instant"&&tracker.status!=="retest-confirmed"){
+ if(!closedCandleOnly&&activeBreak&&tracker.status!=="instant"&&tracker.status!=="retest-confirmed"){
   const lvl=tracker.level as number;
   const liveTouch=liveCandle.low<=lvl+buffer&&liveCandle.high>=lvl-buffer;
   const currentDistance=Math.abs(entry-lvl);
@@ -252,7 +252,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const proximityBand=Math.max(a*.5,entry*.0015);
  const postBreakBandLow=postBreakActive?tracker.level!-proximityBand:null,postBreakBandHigh=postBreakActive?tracker.level!+proximityBand:null;
  const postBreakInvalidation=postBreakActive?(tracker.type==="BROKEN_RESISTANCE"?tracker.level!-buffer:tracker.level!+buffer):null;
- const liveTouchesReference=postBreakActive&&liveCandle.low<=tracker.level!+proximityBand&&liveCandle.high>=tracker.level!-proximityBand;
+ const liveTouchesReference=!closedCandleOnly&&postBreakActive&&liveCandle.low<=tracker.level!+proximityBand&&liveCandle.high>=tracker.level!-proximityBand;
  const closedTouchesReference=postBreakActive&&last.low<=tracker.level!+proximityBand&&last.high>=tracker.level!-proximityBand;
  const postBreakElapsed=postBreakActive?Math.max(0,12-tracker.remaining):0,postBreakWindow=12;
  const postBreakVolumeRatio=postBreakActive?volRatio:0;
@@ -390,8 +390,8 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const sequenceAligned=signalDirection==="LONG"?closedContext.length===3&&closedContext[0].close<closedContext[1].close&&closedContext[1].close<closedContext[2].close:closedContext.length===3&&closedContext[0].close>closedContext[1].close&&closedContext[1].close>closedContext[2].close;
  const trendContextScore=(signalDirection==="LONG"?s.trend4h.direction==="صاعد":s.trend4h.direction==="هابط")?15:s.trend4h.direction==="محايد"?7:0;
  const trend1ContextScore=(signalDirection==="LONG"?s.trend1h.direction==="صاعد":s.trend1h.direction==="هابط")?15:s.trend1h.direction==="محايد"?7:0;
- const liveC0=liveCandle;
- const c0Aligned=signalDirection==="LONG"?liveC0.close>liveC0.open:liveC0.close<liveC0.open;
+ const liveC0=closedCandleOnly?null:liveCandle;
+ const c0Aligned=!!liveC0&&(signalDirection==="LONG"?liveC0.close>liveC0.open:liveC0.close<liveC0.open);
  const contextScore=clampPct(candleContextScore+(sequenceAligned?10:0)+trendContextScore+trend1ContextScore+(c0Aligned?5:0)-(chop?15:0));
  const volumeFlowScore=Math.min(35,Math.max(0,volRatio/1.5*35));
  const oiFlowScore=s.oiDelta===null?10:(signalDirection==="LONG"?s.oiDelta>0:s.oiDelta<0)?20:0;
