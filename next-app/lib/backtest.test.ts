@@ -113,3 +113,60 @@ test("applies the same conservative stop-first rule to SHORT", () => {
   assert.equal(result.stopClosures, 1);
   assert.equal(result.trades[0].exitPrice, 101);
 });
+
+
+test("keeps TP1 partial realized when the remaining half later hits SL", () => {
+  const rows = candles(53, {
+    51: { high: 101.5, low: 99.5, close: 101.2 },
+    52: { high: 100.5, low: 98.5, close: 99 },
+  });
+  let calls = 0;
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    getSignal: () => calls++ === 0 ? longSignal : null,
+  });
+  assert.equal(result.closedTrades, 1);
+  assert.equal(result.tp1Partials, 1);
+  assert.equal(result.stopClosures, 1);
+  assert.equal(result.trades[0].tp1Hit, true);
+  assert.equal(result.trades[0].status, "ضرب الوقف SL ❌");
+  assert.ok(Number.isFinite(result.trades[0].netPnl));
+});
+
+test("does not count an open end-of-window position as a closed win or loss", () => {
+  const rows = candles(52, { 51: { high: 100.5, low: 99.5, close: 100.25 } });
+  let calls = 0;
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    getSignal: () => calls++ === 0 ? longSignal : null,
+  });
+  assert.equal(result.openAtEnd, 1);
+  assert.equal(result.closedTrades, 0);
+  assert.equal(result.winRate, null);
+  assert.equal(result.profitFactor, 0);
+  assert.equal(result.trades[0].status, "مفتوحة عند نهاية الاختبار");
+});
+
+test("charges historical funding only after the position has opened", () => {
+  const rows = candles(53, {
+    51: { high: 100.5, low: 99.5, close: 100 },
+    52: { high: 100.5, low: 99.5, close: 100 },
+  });
+  let calls = 0;
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    fundingEvents: [
+      { time: rows[50].time, rate: 0.001, markPrice: 100 },
+      { time: rows[52].time, rate: 0.001, markPrice: 100 },
+    ],
+    getSignal: () => calls++ === 0 ? longSignal : null,
+  });
+  assert.equal(result.fundingNetPnl, result.trades[0].fundingPnl);
+  assert.ok(result.fundingNetPnl < 0);
+});
