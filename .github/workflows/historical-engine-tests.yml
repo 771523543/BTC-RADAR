@@ -31,3 +31,9 @@ jobs:
         run: npm install
       - name: Run historical engine regression tests
         run: npx --yes tsx --test lib/backtest.test.ts
+      - name: Run 30-day BTCUSDT historical replay with trained weights
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_CAPITAL: "10000"
+          BACKTEST_MODE: balanced
+        run: npx --yes tsx scripts/historical-replay.ts
