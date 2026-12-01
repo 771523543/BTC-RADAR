@@ -91,7 +91,7 @@ function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedW
  let trainedWeightBias=0,trainedWeightAdjustment=0;
  const trainedWeightTopFeatures=trainedWeights?Object.entries(trainedWeights.weights).sort((x,y)=>y[1]-x[1]).slice(0,5).map(([name,value])=>name+" "+(value*100).toFixed(1)+"%"):[];
  if(frame==="15m"&&trainedWeights&&trainedWeights.symbol==="BTCUSDT"&&trainedWeights.timeframe==="15m"){
-  const emaSeries=(values:number[],period:number)=>{if(!values.length)return [] as number[];const k=2/(period+1),out=[values[0]];for(let i=1;i<values.length;i++)out.push(values[i]*k+out[i-1]*(1-k));return out;};
+  const emaSeries=(values:number[],period:number)=>marketEma(values,period);
   const ema20Series=emaSeries(closes,20),ema50Series=emaSeries(closes,50),ema200Series=emaSeries(closes,200);
   const fast=emaSeries(closes,12),slow=emaSeries(closes,26),macdSeries=fast.map((v,i)=>v-slow[i]),macdSignal=emaSeries(macdSeries,9);
   const macdValue=macdSeries.at(-1)??0,macdHist=macdValue-(macdSignal.at(-1)??0);
