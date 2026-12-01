@@ -1,4 +1,4 @@
-import { ema as marketEma, type TradingMode } from "./market";
+import { calculateLevels, ema as marketEma, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 import { runHistoricalBacktest, type BacktestResult, type BacktestSignal, type HistoricalSignalProvider } from "./backtest";
 import { analyze, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
@@ -38,6 +38,14 @@ export type HistoricalDecisionDiagnostic = {
   candidateRiskDistance: number;
   candidateAvailableReward: number | null;
   candidateRewardRiskRatio: number;
+  supportLevelScore: number | null;
+  resistanceLevelScore: number | null;
+  supportLevelTimeframes: string[];
+  resistanceLevelTimeframes: string[];
+  strongerOpposingLevel: number | null;
+  strongerOpposingLevelStrength: string | null;
+  strongerOpposingPlanValid: boolean | null;
+  strongerOpposingRewardRiskRatio: number | null;
 };
 
 export type InstantHistoricalInput = {
@@ -141,6 +149,24 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       ? "NO TRADE — الدرجة أقل من العتبة الاختبارية الإضافية " + scoreFloor + "/100."
       : plan.reason;
     const candidateSide = plan.longScore > plan.shortScore ? "LONG" : "SHORT";
+    const levelSnapshot = calculateLevels(
+      marketCandles["5m"], marketCandles["15m"], marketCandles["1h"], marketCandles["4h"],
+      last.close, asOfTime,
+    );
+    const supportLevel = levelSnapshot.support[0] ?? null;
+    const resistanceLevel = levelSnapshot.resistance[0] ?? null;
+    // Compare the nearest opposing pivot with the nearest medium/strong
+    // opposing pivot. This is an offline sensitivity diagnostic only.
+    const strongerOpposingLevel = candidateSide === "LONG"
+      ? levelSnapshot.resistance.find(level => level.score >= 6) ?? null
+      : levelSnapshot.support.find(level => level.score >= 6) ?? null;
+    const strongerOpposingPlan = strongerOpposingLevel ? buildSharedTradeLevels({
+      direction: candidateSide,
+      entry: executionPrice,
+      atr: plan.atr,
+      support: candidateSide === "LONG" ? plan.support : strongerOpposingLevel.price,
+      resistance: candidateSide === "LONG" ? strongerOpposingLevel.price : plan.resistance,
+    }) : null;
     // Measure SL/TP geometry for the stronger directional candidate even when
     // a separate market blocker (chop, liquidity, score gap) rejects entry.
     // This is diagnostic only; it never overrides the live engine decision.
@@ -189,6 +215,14 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       candidateRiskDistance: candidateLevels.riskDistance,
       candidateAvailableReward: candidateLevels.availableReward,
       candidateRewardRiskRatio: candidateLevels.rewardRiskRatio,
+      supportLevelScore: supportLevel?.score ?? null,
+      resistanceLevelScore: resistanceLevel?.score ?? null,
+      supportLevelTimeframes: supportLevel?.timeframes ?? [],
+      resistanceLevelTimeframes: resistanceLevel?.timeframes ?? [],
+      strongerOpposingLevel: strongerOpposingLevel?.price ?? null,
+      strongerOpposingLevelStrength: strongerOpposingLevel?.strength ?? null,
+      strongerOpposingPlanValid: strongerOpposingPlan?.valid ?? null,
+      strongerOpposingRewardRiskRatio: strongerOpposingPlan?.rewardRiskRatio ?? null,
     });
     if (historicalDecision === "NO TRADE" || !levels?.valid) return null;
 
