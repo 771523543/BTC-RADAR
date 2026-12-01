@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {calculateLevels,fetchFuturesSnapshot,type Candle} from "@/lib/market";
+import {calculateLevels,fetchFuturesSnapshot,subscribeBinanceLive,type Candle} from "@/lib/market";
 
 type Data={price:number;mark:number;m5:Candle[];m15:Candle[];h1:Candle[];h4:Candle[];time:number};
 type Watch={
@@ -33,6 +33,11 @@ export default function ShortRadar(){
 
  useEffect(()=>{
   let on=true;
+  const unsubscribe=subscribeBinanceLive(update=>{
+   if(on&&update.price&&Number.isFinite(update.price)){
+    setD(old=>old?{...old,price:update.price!}:old);
+   }
+  });
   const load=async()=>{
    try{
     const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],180);
@@ -40,7 +45,7 @@ export default function ShortRadar(){
    }catch{if(on)setError("تعذر جلب بيانات العقود الآجلة؛ نحاول التحديث تلقائيًا.");}
   };
   void load();const id=setInterval(load,15000);
-  return()=>{on=false;clearInterval(id);};
+  return()=>{on=false;unsubscribe();clearInterval(id);};
  },[]);
 
  const a=useMemo(()=>{
