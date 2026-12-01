@@ -139,8 +139,10 @@ export function runHistoricalBacktest(input: {
   for (let i = 0; i < ordered.length; i++) {
     const c = ordered[i];
     if (![c.time, c.closeTime, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) ||
-        c.open <= 0 || c.low <= 0 || c.high < c.low || c.volume < 0 ||
-        (i > 0 && c.time <= ordered[i - 1].time)) {
+        c.time < 0 || c.closeTime <= c.time || c.open <= 0 || c.low <= 0 ||
+        c.high < c.low || c.high < Math.max(c.open, c.close) ||
+        c.low > Math.min(c.open, c.close) || c.volume < 0 ||
+        (i > 0 && (c.time <= ordered[i - 1].time || c.closeTime <= ordered[i - 1].closeTime))) {
       throw new Error("تحتوي بيانات الاختبار على شموع غير صالحة أو مكررة.");
     }
   }
