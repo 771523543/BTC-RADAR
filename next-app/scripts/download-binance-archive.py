@@ -75,8 +75,15 @@ def main():
     if DAYS < 10 or DAYS > 30:
         raise ValueError("BACKTEST_DAYS must be between 10 and 30.")
 
-    # Archive daily files are published after the UTC day completes.
-    end_day = dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1)
+    # BACKTEST_END_DATE is an exclusive UTC boundary; daily archives are
+    # available after the UTC day completes. Defaults to the start of today.
+    requested_end = os.environ.get("BACKTEST_END_DATE")
+    end_exclusive = (
+        dt.date.fromisoformat(requested_end)
+        if requested_end
+        else dt.datetime.now(dt.timezone.utc).date()
+    )
+    end_day = end_exclusive - dt.timedelta(days=1)
     start_day = end_day - dt.timedelta(days=DAYS - 1)
     warmup_day = start_day - dt.timedelta(days=10)
 
