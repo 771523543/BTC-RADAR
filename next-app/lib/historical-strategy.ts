@@ -11,6 +11,7 @@ export type HistoricalDecisionDiagnostic = {
   decision: "LONG" | "SHORT" | "NO TRADE";
   longScore: number;
   shortScore: number;
+  gapPoints: number;
   longRaw: number;
   shortRaw: number;
   reason: string;
@@ -113,6 +114,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       decision: plan.evaluation.decision,
       longScore: plan.longScore,
       shortScore: plan.shortScore,
+      gapPoints: plan.evaluation.gapPoints,
       longRaw: plan.longRaw,
       shortRaw: plan.shortRaw,
       reason: plan.reason,
