@@ -22,6 +22,14 @@ export function rsi(values:number[],period=14){return marketRsi(values,period)??
 export function atr(candles:C[],period=14){return marketAtr(candles,period);}
 export type Pattern={name:string;nameAr:string;kind:"bull"|"bear"|"neutral";score:number;type:string;confirmation:number;status:"confirmed"|"pending"|"failed"|"weak"|"none";detail:string;signal:C|null;volumeConfirmed:boolean};
 export type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number;volumeRatio:number};
+export type LevelEvidenceInput={priceBelowSupport:boolean;priceAboveResistance:boolean;nearSupport:boolean;nearResistance:boolean;supportBounce:boolean;resistanceRejection:boolean;supportSweep:boolean;resistanceSweep:boolean};
+export function resolveLevelEvidence(input:LevelEvidenceInput){
+ const supportSweep=!input.priceAboveResistance&&input.supportSweep;
+ const resistanceSweep=!input.priceBelowSupport&&input.resistanceSweep;
+ const support=input.priceAboveResistance?false:input.priceBelowSupport?supportSweep:input.nearSupport||input.supportBounce||supportSweep;
+ const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.nearResistance||input.resistanceRejection||resistanceSweep;
+ return{support,resistance,supportSweep,resistanceSweep};
+}
 export function pattern(c:C[],ctx:PatternContext):Pattern{
  const empty:Pattern={name:"لا يوجد نموذج قوي",nameAr:"لا يوجد نموذج واضح",kind:"neutral",score:0,type:"—",confirmation:0,status:"none",detail:"لا يوجد نموذج مكتمل ضمن آخر الشموع المغلقة",signal:null,volumeConfirmed:false};
  if(c.length<4)return empty;
@@ -137,11 +145,12 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const priceBelowSupport=support!==null&&Number.isFinite(support)&&Number.isFinite(entry)&&entry<support,priceAboveResistance=resistance!==null&&Number.isFinite(resistance)&&Number.isFinite(entry)&&entry>resistance;
  const supportSweep=support!==null&&last.low<support&&last.close>support&&last.close>last.open;
  const resistanceSweep=resistance!==null&&last.high>resistance&&last.close<resistance&&last.close<last.open;
- const supportEvidence=!priceAboveResistance&&((!priceBelowSupport&&(nearSupport||supportBounce))||supportSweep);
- const resistanceEvidence=(!priceAboveResistance&&(nearResistance||resistanceRejection))||resistanceSweep;
+ const levelEvidence=resolveLevelEvidence({priceBelowSupport,priceAboveResistance,nearSupport,nearResistance,supportBounce,resistanceRejection,supportSweep,resistanceSweep});
+ const supportSweepEvidence=levelEvidence.supportSweep,resistanceSweepEvidence=levelEvidence.resistanceSweep;
+ const supportEvidence=levelEvidence.support,resistanceEvidence=levelEvidence.resistance;
  const priorWindow=c.slice(-21,-1),oldLow=priorWindow.length?Math.min(...priorWindow.map(x=>x.low)):last.low,oldHigh=priorWindow.length?Math.max(...priorWindow.map(x=>x.high)):last.high;
  const sweepLow=last.low<oldLow&&last.close>oldLow,sweepHigh=last.high>oldHigh&&last.close<oldHigh;
- const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweep,sweepHigh:sweepHigh||resistanceSweep,atr:a,volumeRatio:volRatio});
+ const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a,volumeRatio:volRatio});
  const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=support!==null&&last.close<support-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=resistance!==null&&last.close>resistance+atrBuffer&&last.close>last.open&&volRatio>=1.05;
  const supportScoreEvidence=supportEvidence&&!(pat.status==="weak"&&pat.kind==="bull");
  const resistanceScoreEvidence=resistanceEvidence&&!(pat.status==="weak"&&pat.kind==="bear");
@@ -309,7 +318,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
   if(h1)add(15,"1H موافق");else if(h1Against){trendPenalty+=10;parts.push("1H معاكس −10");}else parts.push("1H محايد +0");
   // Opposing higher-timeframe signals are correlated: cap their combined deduction.
   trendPenalty=Math.min(15,trendPenalty);
-  const bounce=direction==="LONG"?supportScoreEvidence:resistanceScoreEvidence,breakout=direction==="LONG"?breakoutConfirmed:breakdownConfirmed,sweep=direction==="LONG"?supportSweep:resistanceSweep;
+  const bounce=direction==="LONG"?supportScoreEvidence:resistanceScoreEvidence,breakout=direction==="LONG"?breakoutConfirmed:breakdownConfirmed,sweep=direction==="LONG"?supportSweepEvidence:resistanceSweepEvidence;
   const candleDirection=direction==="LONG"?last.close>last.open:last.close<last.open;
   if(breakout)add(25,"كسر/اختراق حقيقي مع هامش ATR");
   else if(sweep)add(17,"Liquidity Sweep واضح");
