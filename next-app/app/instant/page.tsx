@@ -1,5 +1,5 @@
 "use client";
-import { MODES, calculateLevels, fetchFuturesSnapshot, subscribeBinanceLive, type TradingMode } from "@/lib/market";
+import { MODES, atr as marketAtr, calculateLevels, ema as marketEma, fetchFuturesSnapshot, rsi as marketRsi, subscribeBinanceLive, type TradingMode } from "@/lib/market";
 import { advanceManagedTrade, buildSharedTradeLevels } from "@/lib/trade-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,9 +17,10 @@ type ReportEvent = "CANDLE_CLOSE" | "OPEN_TRADE" | "SUPPORT_BREAK" | "RESISTANCE
 type EventReport = {id:string;time:number;frame:Frame;price:number;category:ReportCategory;events:ReportEvent[];title:string;reason:string;interpretation:string;figures:string;followUp:string;fullText:string};
 const fmt=(v:number,d=2)=>Number.isFinite(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const avg=(a:number[])=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
-function ema(a:number[],p:number){if(a.length<p)return 0;let v=avg(a.slice(0,p)),k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v;}
-function rsi(a:number[],p=14){if(a.length<=p)return 50;let g=0,l=0;for(let i=1;i<=p;i++){let d=a[i]-a[i-1];if(d>0)g+=d;else l-=d;}let ag=g/p,al=l/p;for(let i=p+1;i<a.length;i++){let d=a[i]-a[i-1];ag=(ag*(p-1)+Math.max(0,d))/p;al=(al*(p-1)+Math.max(0,-d))/p;}return al===0?100:100-100/(1+ag/al);}
-function atr(c:C[],p=14){if(c.length<=p)return 0;const tr=c.slice(1).map((x,i)=>Math.max(x.high-x.low,Math.abs(x.high-c[i].close),Math.abs(x.low-c[i].close)));if(tr.length<p)return 0;let value=avg(tr.slice(0,p));for(let i=p;i<tr.length;i++)value=(value*(p-1)+tr[i])/p;return value;}
+// Thin adapters keep Instant's existing scalar interface while all indicator math lives in market.ts.
+function ema(values:number[],period:number){return marketEma(values,period).at(-1)??0;}
+function rsi(values:number[],period=14){return marketRsi(values,period)??50;}
+function atr(candles:C[],period=14){return marketAtr(candles,period);}
 type Pattern={name:string;nameAr:string;kind:"bull"|"bear"|"neutral";score:number;type:string;confirmation:number;status:"confirmed"|"pending"|"failed"|"weak"|"none";detail:string;signal:C|null;volumeConfirmed:boolean};
 type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number;volumeRatio:number};
 function pattern(c:C[],ctx:PatternContext):Pattern{
