@@ -31,9 +31,14 @@ export function buildSharedTradeLevels(input: {
   const minRewardRisk = input.minRewardRisk ?? 1.5;
   const target1R = input.target1R ?? 1.5;
   const target2R = input.target2R ?? 2.5;
-  const invalid = (reason: string): SharedTradeLevels => ({
+  const invalid = (
+    reason: string,
+    riskDistance = 0,
+    availableReward: number | null = null,
+    rewardRiskRatio = 0,
+  ): SharedTradeLevels => ({
     valid: false, entry, stopLoss: 0, takeProfit1: 0, takeProfit2: 0,
-    riskDistance: 0, rewardRiskRatio: 0, availableReward: null, reason
+    riskDistance, rewardRiskRatio, availableReward, reason
   });
 
   if (![entry, atr].every(Number.isFinite) || entry <= 0 || atr <= 0) {
@@ -54,7 +59,7 @@ export function buildSharedTradeLevels(input: {
     ? (direction === "LONG" ? opposingLevel - entry : entry - opposingLevel)
     : null;
   if (availableReward !== null && availableReward <= 0) {
-    return invalid("مستوى المقاومة/الدعم المقابل يقع خلف الدخول؛ لا توجد مساحة هدف صالحة.");
+    return invalid("مستوى المقاومة/الدعم المقابل يقع خلف الدخول؛ لا توجد مساحة هدف صالحة.", riskDistance, availableReward, 0);
   }
   const target2Distance = availableReward === null
     ? riskDistance * target2R
@@ -64,7 +69,12 @@ export function buildSharedTradeLevels(input: {
   // the opposing zone, not the raw distance to that zone.
   const minimumTargetDistance = riskDistance * Math.max(minRewardRisk, target1R);
   if (target2Distance <= target1Distance || target2Distance < minimumTargetDistance || target1Distance <= 0) {
-    return invalid("المساحة الصافية حتى قبل المستوى المقابل لا تحقق الحد الأدنى للعائد إلى المخاطرة (" + Math.max(minRewardRisk, target1R).toFixed(1) + "R).");
+    return invalid(
+      "المساحة الصافية حتى قبل المستوى المقابل لا تحقق الحد الأدنى للعائد إلى المخاطرة (" + Math.max(minRewardRisk, target1R).toFixed(1) + "R).",
+      riskDistance,
+      availableReward,
+      target2Distance / riskDistance,
+    );
   }
 
   const takeProfit1 = direction === "LONG" ? entry + target1Distance : entry - target1Distance;
