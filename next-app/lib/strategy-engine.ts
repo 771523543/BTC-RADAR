@@ -21,7 +21,7 @@ export function ema(values:number[],period:number){return marketEma(values,perio
 export function rsi(values:number[],period=14){return marketRsi(values,period)??50;}
 export function atr(candles:C[],period=14){return marketAtr(candles,period);}
 export type Pattern={name:string;nameAr:string;kind:"bull"|"bear"|"neutral";score:number;type:string;confirmation:number;status:"confirmed"|"pending"|"failed"|"weak"|"none";detail:string;signal:C|null;volumeConfirmed:boolean};
-export type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number;volumeRatio:number};
+export type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number};
 export type LevelEvidenceInput={priceBelowSupport:boolean;priceAboveResistance:boolean;nearSupport:boolean;nearResistance:boolean;supportBounce:boolean;resistanceRejection:boolean;supportSweep:boolean;resistanceSweep:boolean};
 export function resolveLevelEvidence(input:LevelEvidenceInput){
  const supportSweep=!input.priceAboveResistance&&input.supportSweep;
@@ -75,7 +75,10 @@ export function pattern(c:C[],ctx:PatternContext):Pattern{
  const modelHigh=Math.max(...found.model.map(z=>z.high)),modelLow=Math.min(...found.model.map(z=>z.low));
  const confirmation=found.kind==="bull"?modelHigh:found.kind==="bear"?modelLow:(modelHigh+modelLow)/2;
  const status=found.kind==="bull"?(confirmCandle.close>confirmation?"confirmed":"pending"):found.kind==="bear"?(confirmCandle.close<confirmation?"confirmed":"pending"):"pending";
- const volumeConfirmed=ctx.volumeRatio>=1.1;
+ const signalIndex=c.findIndex(x=>x.time===found!.signal.time);
+ const signalVolumeAverage=signalIndex>0?avg(c.slice(Math.max(0,signalIndex-20),signalIndex).map(x=>x.volume).filter(Number.isFinite)):0;
+ const signalVolumeRatio=signalVolumeAverage>0&&Number.isFinite(found.signal.volume)?found.signal.volume/signalVolumeAverage:0;
+ const volumeConfirmed=signalVolumeRatio>=1.1;
  const signalLow=found.signal.low,signalHigh=found.signal.high;
  const nearSupportContext=ctx.nearSupport||ctx.sweepLow||(ctx.support!==null&&ctx.atr>0&&Math.abs(signalLow-ctx.support)<=Math.max(ctx.atr*.5,ctx.support*.001));
  const nearResistanceContext=ctx.nearResistance||ctx.sweepHigh||(ctx.resistance!==null&&ctx.atr>0&&Math.abs(signalHigh-ctx.resistance)<=Math.max(ctx.atr*.5,ctx.resistance*.001));
@@ -83,7 +86,7 @@ export function pattern(c:C[],ctx:PatternContext):Pattern{
  const weakContext=found.type.startsWith("انعكاسي")&&!correctContext;
  const finalStatus=weakContext?"weak":status;
  const score=found.kind==="neutral"||weakContext||status!=="confirmed"?0:found.baseScore*(volumeConfirmed?1:.65);
- const detail=weakContext?"ضعيف السياق: النموذج الانعكاسي ظهر بعيداً عن "+(found.kind==="bull"?"الدعم / Sweep أسفل الدعم":"المقاومة / Sweep أعلى المقاومة")+".":status==="confirmed"?(volumeConfirmed?"تأكيد بإغلاق الشمعة التالية مع فوليوم ≥ 1.1× المتوسط":"تأكيد بالإغلاق؛ الفوليوم أقل من 1.1× المتوسط"):"بانتظار التأكيد عند "+fmt(confirmation)+" ⏳ · يلزم إغلاق الشمعة التالية "+(found.kind==="bull"?"فوق المستوى":found.kind==="bear"?"تحت المستوى":"خارج نطاق الحيرة");
+ const detail=weakContext?"ضعيف السياق: النموذج الانعكاسي ظهر بعيداً عن "+(found.kind==="bull"?"الدعم / Sweep أسفل الدعم":"المقاومة / Sweep أعلى المقاومة")+".":status==="confirmed"?(volumeConfirmed?"تأكيد بالإغلاق؛ حجم شمعة النموذج ≥ 1.1× متوسط 20 شمعة سابقة":"تأكيد بالإغلاق؛ حجم شمعة النموذج أقل من 1.1× متوسط 20 شمعة سابقة"):"بانتظار التأكيد عند "+fmt(confirmation)+" ⏳ · يلزم إغلاق الشمعة التالية "+(found.kind==="bull"?"فوق المستوى":found.kind==="bear"?"تحت المستوى":"خارج نطاق الحيرة");
  return {...found,confirmation,status:finalStatus,score,detail,volumeConfirmed};
 }
 export type FinalSignalMetrics={schema:string;core:{longPct:number;shortPct:number;gapPoints:number;activation:{minimumScore:number;minimumGapPoints:number;passed:boolean}};readinessPct:number;contextPct:number;flowBreakPct:number;rrScorePct:number;rewardRiskRatio:number;riskPercent:number;decision:string;explanation:string;inputs:{closedCandles:number;liveC0Available:boolean;trend4h:string;trend1h:string;volumeRatio:number;oiDelta:number|null;funding:number|null;postBreakStatus:string;postBreakQuality:number;support:number|null;resistance:number|null}};
@@ -125,7 +128,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const supportEvidence=levelEvidence.support,resistanceEvidence=levelEvidence.resistance;
  const priorWindow=c.slice(-21,-1),oldLow=priorWindow.length?Math.min(...priorWindow.map(x=>x.low)):last.low,oldHigh=priorWindow.length?Math.max(...priorWindow.map(x=>x.high)):last.high;
  const sweepLow=last.low<oldLow&&last.close>oldLow,sweepHigh=last.high>oldHigh&&last.close<oldHigh;
- const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a,volumeRatio:volRatio});
+ const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a});
  const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=support!==null&&last.close<support-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=resistance!==null&&last.close>resistance+atrBuffer&&last.close>last.open&&volRatio>=1.05;
  const supportScoreEvidence=supportEvidence&&!(pat.status==="weak"&&pat.kind==="bull");
  const resistanceScoreEvidence=resistanceEvidence&&!(pat.status==="weak"&&pat.kind==="bear");
