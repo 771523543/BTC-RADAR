@@ -14,6 +14,12 @@ export type HistoricalDecisionDiagnostic = {
   gapPoints: number;
   longRaw: number;
   shortRaw: number;
+  longPositive: number;
+  shortPositive: number;
+  longDeductions: number;
+  shortDeductions: number;
+  longReasons: string[];
+  shortReasons: string[];
   reason: string;
   trend1h: string;
   trend4h: string;
@@ -118,6 +124,12 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       gapPoints: plan.evaluation.gapPoints,
       longRaw: plan.longRaw,
       shortRaw: plan.shortRaw,
+      longPositive: plan.longPositive,
+      shortPositive: plan.shortPositive,
+      longDeductions: plan.longDeductions,
+      shortDeductions: plan.shortDeductions,
+      longReasons: plan.longReasons,
+      shortReasons: plan.shortReasons,
       reason: plan.reason,
       trend1h: plan.trend1h,
       trend4h: plan.overallTrend,
