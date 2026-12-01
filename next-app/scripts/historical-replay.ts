@@ -139,9 +139,46 @@ async function main() {
       }),
       topNoTradeBlockers: [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, count]) => ({ reason, count })),
     };
+    const tradeSegment = (rows: BacktestTrade[]) => {
+      const wins = rows.filter(t => t.netPnl > 0);
+      const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
+      const grossLoss = Math.abs(rows.filter(t => t.netPnl <= 0).reduce((sum, t) => sum + t.netPnl, 0));
+      return {
+        trades: rows.length,
+        wins: wins.length,
+        losses: rows.length - wins.length,
+        winRatePercent: rows.length ? Number((wins.length / rows.length * 100).toFixed(2)) : null,
+        netPnl: Number(rows.reduce((sum, t) => sum + t.netPnl, 0).toFixed(4)),
+        profitFactor: grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(4)) : grossProfit > 0 ? null : 0,
+        averageScore: rows.length ? Number((rows.reduce((sum, t) => sum + (t.score ?? 0), 0) / rows.length).toFixed(2)) : null,
+      };
+    };
+    const tradeQualitySegments = {
+      bySetup: ["trend", "reversal", "breakout", "other"].map(setup => ({
+        setup,
+        ...tradeSegment(closed.filter(t => (t.setup ?? "other") === setup)),
+      })),
+      byScore: [
+        { label: "55-64", min: 55, max: 64 },
+        { label: "65-74", min: 65, max: 74 },
+        { label: "75-84", min: 75, max: 84 },
+        { label: "85+", min: 85, max: 100 },
+      ].map(bucket => ({
+        bucket: bucket.label,
+        ...tradeSegment(closed.filter(t => (t.score ?? -1) >= bucket.min && (t.score ?? -1) <= bucket.max)),
+      })),
+      bySideAndSetup: (["LONG", "SHORT"] as const).flatMap(side =>
+        ["trend", "reversal", "breakout", "other"].map(setup => ({
+          side,
+          setup,
+          ...tradeSegment(closed.filter(t => t.side === side && (t.setup ?? "other") === setup)),
+        }))
+      ),
+    };
     return {
       mode,
       directionalDiagnostics,
+      tradeQualitySegments,
       overall: {
         closedTrades: replay.closedTrades,
         openAtEnd: replay.openAtEnd,
