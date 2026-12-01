@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
-import { resolveLevelEvidence } from "./strategy-engine";
+import { analyze, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -237,4 +237,69 @@ test("keeps normal support and resistance evidence inside the range", () => {
   assert.equal(evidence.resistance, true);
   assert.equal(evidence.supportSweep, true);
   assert.equal(evidence.resistanceSweep, true);
+});
+
+test("unsigned feature importance and OI delta sign do not change LONG/SHORT scores", () => {
+  const makeCandles = (count: number, intervalMs: number): C[] =>
+    Array.from({ length: count }, (_, i) => {
+      const close = 100 + i * 0.025 + Math.sin(i / 7) * 1.8;
+      const open = i === 0 ? close - 0.1 : 100 + (i - 1) * 0.025 + Math.sin((i - 1) / 7) * 1.8;
+      return {
+        time: i * intervalMs,
+        closeTime: (i + 1) * intervalMs - 1,
+        open,
+        high: Math.max(open, close) + 0.45,
+        low: Math.min(open, close) - 0.45,
+        close,
+        volume: 100 + (i % 9) * 7,
+      };
+    });
+  const marketCandles = {
+    "5m": makeCandles(240, 5 * 60_000),
+    "15m": makeCandles(240, 15 * 60_000),
+    "1h": makeCandles(240, 60 * 60_000),
+    "4h": makeCandles(240, 4 * 60 * 60_000),
+  };
+  const candles = marketCandles["15m"];
+  const last = candles[candles.length - 1];
+  const data = (oiDelta: number | null): Data => ({
+    price: last.close,
+    mark: last.close,
+    funding: 0,
+    oi: 10_000,
+    oiDelta,
+    candles,
+    chartCandles: [],
+    marketCandles,
+    volumeAverage15m: 100,
+    trend1h: { ema20: 105, ema50: 104, direction: "صاعد" },
+    trend4h: { ema20: 105, ema50: 104, direction: "صاعد" },
+    updated: last.closeTime + 1,
+  });
+  const tracker = (): BreakTracker => ({
+    frame: "15m",
+    level: null,
+    type: null,
+    status: null,
+    remaining: 0,
+    lastCandleTime: 0,
+    detail: "",
+    impactLong: 0,
+    impactShort: 0,
+  });
+  const weights = {
+    symbol: "BTCUSDT",
+    timeframe: "15m",
+    weights: { dist_ema_200: 1 },
+    feature_stats: { dist_ema_200: { mean: 0, std: 0.01 } },
+  };
+  const asOfTime = last.closeTime + 1;
+  const risingOi = analyze(data(25), "15m", tracker(), null, "not loaded", "balanced", asOfTime, true);
+  const fallingOiAndUnsignedWeights = analyze(data(-25), "15m", tracker(), weights, "loaded", "balanced", asOfTime, true);
+
+  assert.equal(risingOi.longScore, fallingOiAndUnsignedWeights.longScore);
+  assert.equal(risingOi.shortScore, fallingOiAndUnsignedWeights.shortScore);
+  assert.equal(risingOi.finalSignalMetrics.flowBreakPct, fallingOiAndUnsignedWeights.finalSignalMetrics.flowBreakPct);
+  assert.equal(fallingOiAndUnsignedWeights.trainedWeightBias, 0);
+  assert.equal(fallingOiAndUnsignedWeights.trainedWeightAdjustment, 0);
 });

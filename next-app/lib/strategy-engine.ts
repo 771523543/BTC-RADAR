@@ -94,35 +94,10 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const modeConfig=MODES[mode];
  const c=s.candles,last=c[c.length-1],closes=c.map(x=>x.close),a=atr(c),e20=ema(closes,20),e50=ema(closes,50),rv=rsi(closes);
  const safePrice=Number.isFinite(s.price)&&s.price>0?s.price:last.close,entry=safePrice;
- // Feature importance is used only as a small directional bias, never as model inference.
- let trainedWeightBias=0,trainedWeightAdjustment=0;
+ // The exported model file contains unsigned feature importances, not signed predictions.
+ // Keep them informational only until real directional model outputs are integrated.
+ const trainedWeightBias=0,trainedWeightAdjustment=0;
  const trainedWeightTopFeatures=trainedWeights?Object.entries(trainedWeights.weights).sort((x,y)=>y[1]-x[1]).slice(0,5).map(([name,value])=>name+" "+(value*100).toFixed(1)+"%"):[];
- if(frame==="15m"&&trainedWeights&&trainedWeights.symbol==="BTCUSDT"&&trainedWeights.timeframe==="15m"){
-  const emaSeries=(values:number[],period:number)=>marketEma(values,period);
-  const ema20Series=emaSeries(closes,20),ema50Series=emaSeries(closes,50),ema200Series=emaSeries(closes,200);
-  const fast=emaSeries(closes,12),slow=emaSeries(closes,26),macdSeries=fast.map((v,i)=>v-slow[i]),macdSignal=emaSeries(macdSeries,9);
-  const macdValue=macdSeries.at(-1)??0,macdHist=macdValue-(macdSignal.at(-1)??0);
-  const bbWindow=closes.slice(-20),bbMean=avg(bbWindow),bbStd=Math.sqrt(avg(bbWindow.map(v=>(v-bbMean)**2)));
-  const volWindow=c.slice(-20).map(x=>x.volume),volAverage=avg(volWindow),hour=new Date(last.time).getUTCHours();
-  const featureValues:Record<string,number>={
-   rsi_14:rv,macd:macdValue,macd_hist:macdHist,
-   dist_ema_20:last.close/(ema20Series.at(-1)||last.close)-1,
-   dist_ema_50:last.close/(ema50Series.at(-1)||last.close)-1,
-   dist_ema_200:last.close/(ema200Series.at(-1)||last.close)-1,
-   bb_pos:bbStd>0?(last.close-(bbMean-2*bbStd))/(4*bbStd):.5,
-   atr_pct:a/last.close,ret_1:closes.length>1?last.close/closes[closes.length-2]-1:0,
-   ret_5:closes.length>5?last.close/closes[closes.length-6]-1:0,
-   ret_10:closes.length>10?last.close/closes[closes.length-11]-1:0,
-   ret_20:closes.length>20?last.close/closes[closes.length-21]-1:0,
-   vol_ratio:volAverage>0?last.volume/volAverage:0,
-   is_london:hour>=7&&hour<16?1:0,is_ny:hour>=13&&hour<22?1:0,is_asia:hour>=0&&hour<9?1:0
-  };
-  const directionalFeatures=["dist_ema_200","macd_hist","macd","ret_1","ret_10","bb_pos","ret_20","ret_5","dist_ema_50","rsi_14","dist_ema_20"];
-  let weighted=0,totalWeight=0;
-  for(const name of directionalFeatures){const weight=trainedWeights.weights[name]??0,stats=trainedWeights.feature_stats[name],value=featureValues[name];if(weight<=0||!stats||!Number.isFinite(value)||!Number.isFinite(stats.std)||stats.std<=0)continue;const z=Math.max(-2.5,Math.min(2.5,(value-stats.mean)/stats.std));weighted+=weight*Math.tanh(z/1.5);totalWeight+=weight;}
-  trainedWeightBias=totalWeight>0?Math.max(-1,Math.min(1,weighted/totalWeight)):0;
-  trainedWeightAdjustment=Math.round(trainedWeightBias*5);
- }
  const volAvg=avg(c.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite)),volRatio=volAvg>0&&Number.isFinite(last.volume)?last.volume/volAvg:0;
  // All dashboard surfaces use the same multi-timeframe support/resistance engine.
  const marketLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry,asOfTime);
@@ -307,7 +282,6 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const tightRange=rangeSqueeze;
  const chop=tightRange||emaGapPct<=.08,chopReason=tightRange?"انضغاط النطاق: عرضه أقل من 1.15× ATR14":"EMA20 وEMA50 متلاصقتان (≤ 0.08%)";
  const dead=!Number.isFinite(a)||a/entry*100<.08,lowLiquidity=volRatio<.7&&!sweepLow&&!sweepHigh;
- const oiBull=s.oiDelta!==null&&s.oiDelta>0,oiBear=s.oiDelta!==null&&s.oiDelta<0;
  const score=(direction:"LONG"|"SHORT")=>{
   let positive=0,trendPenalty=0,marketPenalty=0,momentumPenalty=0,flowPenalty=0;
   const parts:string[]=[];
@@ -334,8 +308,8 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
   if(volRatio>=1.15&&candleDirection)add(10,"حجم واتجاه شمعة مؤيدان");
   else if(volRatio<.7){flowPenalty+=10;parts.push("فوليوم ضعيف −10");}
   else if(volRatio>=1.15){momentumPenalty+=4;parts.push("حجم مرتفع دون اتجاه مؤيد −4");}
-  const oiAligned=direction==="LONG"?oiBull:oiBear,oiOpposite=direction==="LONG"?oiBear:oiBull;
-  if(oiAligned)add(10,"اتجاه Open Interest داعم");else if(oiOpposite){flowPenalty+=5;parts.push("اتجاه Open Interest تحذيري −5");}else parts.push("اتجاه OI غير حاسم +0");
+  // Open Interest change alone measures position participation, not which side is in control.
+  parts.push("تغير Open Interest غير اتجاهي بمفرده: 0 نقطة");
   const fundingAligned=direction==="LONG"?fundBull:fundBear,fundingOpposite=direction==="LONG"?fundBear:fundBull;
   if(fundingAligned)add(5,"Funding داعم");else if(fundingOpposite){flowPenalty+=4;parts.push("Funding مزدحم/معاكس −4");}else parts.push("Funding محايد +0");
   // Derivatives and weak-volume deductions share one capped flow bucket.
@@ -346,9 +320,6 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
   else if(pat.type==="حيرة")parts.push("شمعة حيرة: انتظار تأكيد دون نقاط اتجاهية");
   const postBreakImpact=direction==="LONG"?breakImpactLong:breakImpactShort;
   if(postBreakImpact)add(postBreakImpact,"رادار ما بعد الكسر · أثر الحدث");
-  const learnedAdjustment=frame==="15m"&&trainedWeights?(direction==="LONG"?trainedWeightAdjustment:-trainedWeightAdjustment):0;
-  if(learnedAdjustment>0)add(learnedAdjustment,"انحياز ميزات BTC المدربة");
-  else if(learnedAdjustment<0){momentumPenalty+=Math.abs(learnedAdjustment);parts.push("انحياز ميزات BTC المدربة "+learnedAdjustment);}
   momentumPenalty=Math.min(10,momentumPenalty);
   const deductions=trendPenalty+marketPenalty+momentumPenalty+flowPenalty;
   if(deductions>0)parts.push("إجمالي الخصومات بعد موازنة الفئات −"+deductions+" (اتجاه "+trendPenalty+" · بنية السوق "+marketPenalty+" · زخم "+momentumPenalty+" · سيولة/مشتقات "+flowPenalty+")");
@@ -403,7 +374,8 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const c0Aligned=!!liveC0&&(signalDirection==="LONG"?liveC0.close>liveC0.open:liveC0.close<liveC0.open);
  const contextScore=clampPct(candleContextScore+(sequenceAligned?10:0)+trendContextScore+trend1ContextScore+(c0Aligned?5:0)-(chop?15:0));
  const volumeFlowScore=Math.min(35,Math.max(0,volRatio/1.5*35));
- const oiFlowScore=s.oiDelta===null?10:(signalDirection==="LONG"?s.oiDelta>0:s.oiDelta<0)?20:0;
+ // Neutral baseline: OI change without a matched price move is not directional evidence.
+ const oiFlowScore=10;
  const fundingFlowScore=!Number.isFinite(s.funding)?5:(signalDirection==="LONG"?s.funding<-.00005:s.funding>.00005)?10:(signalDirection==="LONG"?s.funding>.00005:s.funding<-.00005)?0:5;
  const breakSupportsDirection=tracker.type===null?false:(signalDirection==="LONG"?tracker.type==="BROKEN_RESISTANCE":tracker.type==="BROKEN_SUPPORT");
  const breakWarnsDirection=tracker.status==="reclaimed"||tracker.status==="expired"||(tracker.type!==null&&!breakSupportsDirection);
@@ -418,5 +390,5 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const riskWarning=finalSide!=="NO TRADE"&&a>0&&stopDistance<a*.6?"تنبيه مخاطري: المسافة إلى الوقف أقل من 0.6× ATR14؛ قد يضربه ضجيج السوق العشوائي.":"";
  const levelWarning=finalSide==="LONG"&&resistanceScoreEvidence?"تنبيه: توجد مقاومة قريبة/اختبار رفض أمام السعر.":finalSide==="SHORT"&&supportScoreEvidence?"تنبيه: يوجد دعم قريب/اختبار ارتداد أمام السعر.":"";
  const priceLocation=priceBelowSupport?"كسر الدعم الأقرب (أسفل الدعم)":priceAboveResistance?"اختراق المقاومة الأقرب (أعلى المقاومة)":supportSweep?"سحب سيولة أسفل الدعم مع إغلاق مرتد فوقه":resistanceSweep?"سحب سيولة أعلى المقاومة مع إغلاق رافض تحتها":supportBounce?"اختبار وارتداد فعلي من الدعم":resistanceRejection?"اختبار ورفض فعلي من المقاومة":nearSupport?"قرب دعم":nearResistance?"قرب مقاومة":"في منتصف النطاق";
- return{evaluation,signalLabel:finalSide,mode,minimumScore:Math.round(modeConfig.threshold*100),minimumGap:modeConfig.minDiff,rangeTrading,rangePosition,trainedWeightBias,trainedWeightAdjustment:frame==="15m"&&trainedWeights?trainedWeightAdjustment:0,trainedWeightStatus:frame==="15m"?trainedWeightsStatus:"الأوزان متاحة لفريم 15m فقط",trainedWeightTopFeatures,side:finalSide,confidence,finalSignalMetrics,longScore,shortScore,longRaw:ls.totalPoints,shortRaw:ss.totalPoints,longPositive:ls.positivePoints,shortPositive:ss.positivePoints,longDeductions:ls.deductions,shortDeductions:ss.deductions,longImpact:ls.postBreakImpact,shortImpact:ss.postBreakImpact,postBreakStatus:breakStatus??"none",postBreakDetail:breakDetail,postBreakLevel:breakLevel,postBreakType:activeBreak?tracker.type:null,postBreakRemaining:activeBreak?tracker.remaining:0,postBreakEventType,postBreakConfirmation,postBreakElapsed,postBreakWindow,postBreakDistance,postBreakDistancePct,postBreakDistanceAtr,postBreakBand:proximityBand,postBreakBandLow,postBreakBandHigh,postBreakInvalidation,postBreakVolumeRatio,postBreakBreakoutVolumeRatio,postBreakTestVolumeRatio,postBreakVolumeState,postBreakWick,postBreakSweep,postBreakQuality,postBreakQualityFactors,postBreakLifecycle,postBreakMachineText,longReasons:ls.parts,shortReasons:ss.parts,reason:finalSide==="NO TRADE"&&side!=="NO TRADE"?"NO TRADE — "+blockers.join("؛ ")+" · "+decisionDetails:reason,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,atr:a,rangeWidth,rangeSqueeze,rangeExpansion,emaDistanceAtr,emaExtended,riskWarning,overallTrend:s.trend4h.direction,trend1h:s.trend1h.direction,counterTrend,chop,chopReason,lowLiquidity,pattern:pat.name,patternAr:pat.nameAr,patternType:pat.type,patternScore:pat.score,patternKind:pat.kind,patternVolumeConfirmed:pat.volumeConfirmed,confirmation:pat.confirmation,confirmationStatus:pat.status,confirmationDetail:pat.detail,volumeText:fmt(volRatio,2)+"× متوسط 20 شمعة · "+(volRatio>=1.15?"مرتفع":volRatio<.7?"ضعيف":"عادي"),sweepText:sweepLow?"سحب سيولة أسفل قاع سابق":sweepHigh?"سحب سيولة أعلى قمة سابقة":"لا يوجد Sweep مؤكد",fundingText:(Number.isFinite(s.funding)?(s.funding*100).toFixed(4):"—")+"% · "+(s.funding>0?"موجب":s.funding<0?"سالب":"محايد"),oiText:fmt(s.oi,0)+" BTC",rsi:rv,ema20:e20,ema50:e50,support,resistance,supportDistance,resistanceDistance,priceLocation,levelWarning,levelDetail};
+ return{evaluation,signalLabel:finalSide,mode,minimumScore:Math.round(modeConfig.threshold*100),minimumGap:modeConfig.minDiff,rangeTrading,rangePosition,trainedWeightBias,trainedWeightAdjustment:frame==="15m"&&trainedWeights?trainedWeightAdjustment:0,trainedWeightStatus:frame==="15m"?(trainedWeights?"أهمية الميزات محمّلة للعرض فقط · لا تؤثر في قرار LONG/SHORT":trainedWeightsStatus):"ملف أهمية الميزات مخصص لفريم 15m فقط",trainedWeightTopFeatures,side:finalSide,confidence,finalSignalMetrics,longScore,shortScore,longRaw:ls.totalPoints,shortRaw:ss.totalPoints,longPositive:ls.positivePoints,shortPositive:ss.positivePoints,longDeductions:ls.deductions,shortDeductions:ss.deductions,longImpact:ls.postBreakImpact,shortImpact:ss.postBreakImpact,postBreakStatus:breakStatus??"none",postBreakDetail:breakDetail,postBreakLevel:breakLevel,postBreakType:activeBreak?tracker.type:null,postBreakRemaining:activeBreak?tracker.remaining:0,postBreakEventType,postBreakConfirmation,postBreakElapsed,postBreakWindow,postBreakDistance,postBreakDistancePct,postBreakDistanceAtr,postBreakBand:proximityBand,postBreakBandLow,postBreakBandHigh,postBreakInvalidation,postBreakVolumeRatio,postBreakBreakoutVolumeRatio,postBreakTestVolumeRatio,postBreakVolumeState,postBreakWick,postBreakSweep,postBreakQuality,postBreakQualityFactors,postBreakLifecycle,postBreakMachineText,longReasons:ls.parts,shortReasons:ss.parts,reason:finalSide==="NO TRADE"&&side!=="NO TRADE"?"NO TRADE — "+blockers.join("؛ ")+" · "+decisionDetails:reason,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,atr:a,rangeWidth,rangeSqueeze,rangeExpansion,emaDistanceAtr,emaExtended,riskWarning,overallTrend:s.trend4h.direction,trend1h:s.trend1h.direction,counterTrend,chop,chopReason,lowLiquidity,pattern:pat.name,patternAr:pat.nameAr,patternType:pat.type,patternScore:pat.score,patternKind:pat.kind,patternVolumeConfirmed:pat.volumeConfirmed,confirmation:pat.confirmation,confirmationStatus:pat.status,confirmationDetail:pat.detail,volumeText:fmt(volRatio,2)+"× متوسط 20 شمعة · "+(volRatio>=1.15?"مرتفع":volRatio<.7?"ضعيف":"عادي"),sweepText:sweepLow?"سحب سيولة أسفل قاع سابق":sweepHigh?"سحب سيولة أعلى قمة سابقة":"لا يوجد Sweep مؤكد",fundingText:(Number.isFinite(s.funding)?(s.funding*100).toFixed(4):"—")+"% · "+(s.funding>0?"موجب":s.funding<0?"سالب":"محايد"),oiText:fmt(s.oi,0)+" BTC",rsi:rv,ema20:e20,ema50:e50,support,resistance,supportDistance,resistanceDistance,priceLocation,levelWarning,levelDetail};
 }
