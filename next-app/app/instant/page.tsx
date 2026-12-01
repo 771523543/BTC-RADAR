@@ -13,7 +13,7 @@ type BreakType = "BROKEN_SUPPORT" | "BROKEN_RESISTANCE";
 type BreakStatus = "instant" | "confirmed" | "retest" | "retest-confirmed" | "retest-bounce" | "retest-rejection" | "reclaimed" | "expired";
 type BreakTracker = {frame:Frame;level:number|null;type:BreakType|null;status:BreakStatus|null;remaining:number;lastCandleTime:number;detail:string;impactLong:number;impactShort:number;breakVolumeRatio?:number;testVolumeRatio?:number};
 type ReportCategory = "candles" | "levels" | "trades";
-type ReportEvent = "CANDLE_CLOSE" | "OPEN_TRADE" | "SUPPORT_BREAK" | "RESISTANCE_BREAK" | "RETEST_OR_RECLAIM" | "TRADE_CLOSED_OR_EXPIRED" | "STREAK_GUARD";
+type ReportEvent = "CANDLE_CLOSE" | "OPEN_TRADE" | "TP1_PARTIAL" | "SUPPORT_BREAK" | "RESISTANCE_BREAK" | "RETEST_OR_RECLAIM" | "TRADE_CLOSED_OR_EXPIRED" | "STREAK_GUARD";
 type EventReport = {id:string;time:number;frame:Frame;price:number;category:ReportCategory;events:ReportEvent[];title:string;reason:string;interpretation:string;figures:string;followUp:string;fullText:string};
 const fmt=(v:number,d=2)=>Number.isFinite(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 const avg=(a:number[])=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
