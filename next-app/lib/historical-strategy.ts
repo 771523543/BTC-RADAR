@@ -5,7 +5,7 @@ import { analyze, type BreakTracker, type C, type Data, type Frame, type Trained
 
 export type HistoricalFundingPoint = { time: number; rate: number; markPrice?: number };
 export type HistoricalOpenInterestPoint = { time: number; value: number };
-export type HistoricalOiMode = "none" | "15m" | "4h-proxy";
+export type HistoricalOiMode = "none" | "5m" | "15m" | "4h-proxy";
 
 export type InstantHistoricalInput = {
   marketCandles: Record<Frame, readonly C[]>;
@@ -67,7 +67,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
         marketCandles["1h"].length < 50 || marketCandles["4h"].length < 50) return null;
 
     const fundingPoint = latestAt(sortedFunding, last.closeTime);
-    const oiPoint = input.oiMode === "15m" || input.oiMode === "4h-proxy" ? latestAt(sortedOi, last.closeTime) : null;
+    const oiPoint = input.oiMode === "5m" || input.oiMode === "15m" || input.oiMode === "4h-proxy" ? latestAt(sortedOi, last.closeTime) : null;
     const oiIndex = oiPoint ? sortedOi.indexOf(oiPoint) : -1;
     const priorOi = oiIndex > 0 ? sortedOi[oiIndex - 1] : null;
     // Apply an OI change only to the first 15m decision after each observation.
