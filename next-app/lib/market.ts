@@ -23,9 +23,48 @@ export type FuturesMarketSnapshot = {
  * Canonical REST snapshot for every BTC RADAR surface.
  * All consumers use the same Binance Futures endpoints, parsing and timestamp.
  */
+const snapshotCache = new Map<string, { value: FuturesMarketSnapshot; storedAt: number }>();
+const snapshotInFlight = new Map<string, Promise<FuturesMarketSnapshot>>();
+const SHARED_INTERVALS: Interval[] = ["5m", "15m", "1h", "4h"];
+
+/**
+ * Reuse the same short-lived market snapshot across dashboard components.
+ * The standard BTC RADAR timeframes and 240 closed-candle history are always
+ * present, even when a small consumer (e.g. Paper Trading) asks for one frame.
+ */
 export async function fetchFuturesSnapshot(
   intervals: Interval[],
   limit = 240,
+): Promise<FuturesMarketSnapshot> {
+  if (!Array.isArray(intervals) || !intervals.length || !Number.isInteger(limit) || limit < 1 || limit > 1500) {
+    throw new Error("إعدادات جلب بيانات السوق غير صالحة.");
+  }
+  const normalizedIntervals = [...new Set([...SHARED_INTERVALS, ...intervals])].sort();
+  const normalizedLimit = Math.max(240, limit);
+  const key = normalizedIntervals.join(",") + ":" + normalizedLimit;
+  const now = Date.now();
+  const cached = snapshotCache.get(key);
+  if (cached && now - cached.storedAt < 8000) return cached.value;
+  const pending = snapshotInFlight.get(key);
+  if (pending) return pending;
+
+  const request = fetchFuturesSnapshotUncached(normalizedIntervals, normalizedLimit)
+    .then(value => {
+      snapshotCache.set(key, { value, storedAt: Date.now() });
+      // Keep this cache deliberately small and short-lived.
+      for (const [cacheKey, item] of snapshotCache) {
+        if (Date.now() - item.storedAt > 30000 || cacheKey !== key) snapshotCache.delete(cacheKey);
+      }
+      return value;
+    })
+    .finally(() => snapshotInFlight.delete(key));
+  snapshotInFlight.set(key, request);
+  return request;
+}
+
+async function fetchFuturesSnapshotUncached(
+  intervals: Interval[],
+  limit: number,
 ): Promise<FuturesMarketSnapshot> {
   const uniqueIntervals = [...new Set(intervals)];
   if (!uniqueIntervals.length || !Number.isInteger(limit) || limit < 1 || limit > 1500) {
