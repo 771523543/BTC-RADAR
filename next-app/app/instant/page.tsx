@@ -484,7 +484,7 @@ useEffect(()=>{
   if(!valid)return;
   let saved:AutoTradeLog[]=[];
   try{const raw=localStorage.getItem("btc-radar-signal-log-v1");const parsed=raw?JSON.parse(raw):[];if(Array.isArray(parsed))saved=parsed;}catch{}
-  if(saved.some(x=>x.id===id)||saved.some(x=>x.status==="مفتوحة"&&Number.isFinite(x.qty)&&x.qty>0))return;
+  if(saved.some(x=>x.id===id)||saved.some(x=>(x.status==="مفتوحة"||x.status==="حقق TP1 جزئياً")&&Number.isFinite(x.qty)&&x.qty>0))return;
   const riskAmount=capital*riskPct/100,qty=Math.min(riskAmount/distance,capital/entry),notional=qty*entry;
   if(!Number.isFinite(qty)||qty<=0||!Number.isFinite(notional)||notional<=0)return;
   const priorVolumes=data.candles.slice(-21,-1).map(x=>x.volume).filter(Number.isFinite);
@@ -576,9 +576,9 @@ useEffect(()=>{
    }
   }
  }
- const currentOpen=new Set(signalLog.filter(x=>x.status==="مفتوحة").map(x=>x.id));
+ const currentOpen=new Set(signalLog.filter(x=>x.status==="مفتوحة"||x.status==="حقق TP1 جزئياً").map(x=>x.id));
  for(const trade of signalLog){
-  if(trade.status==="مفتوحة"&&!reportOpenedRef.current.has(trade.id)){
+  if((trade.status==="مفتوحة"||trade.status==="حقق TP1 جزئياً")&&!reportOpenedRef.current.has(trade.id)){
    reportOpenedRef.current.add(trade.id);events.push("OPEN_TRADE");category="trades";
    reasons.push("صدرت إشارة "+trade.side+" صالحة وسُجلت على "+trade.frame+". القرار مبني على اتجاه 4H/1H وموقع السعر والعوامل الفنية الموضحة في لوحة التحليل.");
    interpretations.push("هذه خطة رقمية مولدة من شروط الرادار وليست أمراً بتنفيذ صفقة؛ يجب مراجعة صلاحية الإشارة والمخاطرة قبل أي قرار.");
@@ -586,10 +586,10 @@ useEffect(()=>{
    followUps.push("تابع الهدف والوقف؛ لا توسع الوقف عند تحرك السعر عكس السيناريو.");
   }
   const previous=reportStatusRef.current.get(trade.id);
-  if(previous==="مفتوحة"&&trade.status!=="مفتوحة"){
+  if((previous==="مفتوحة"||previous==="حقق TP1 جزئياً")&&trade.status!=="مفتوحة"&&trade.status!=="حقق TP1 جزئياً"){
    events.push("TRADE_CLOSED_OR_EXPIRED");category="trades";
    reasons.push("تغيرت نتيجة الإشارة المسجلة من مفتوحة إلى "+trade.status+".");
-   interpretations.push(trade.status==="ضرب الوقف SL ❌"?"تحقق سيناريو الإبطال ووصل السعر إلى وقف الخسارة.":"تحقق الهدف الأول المسجل؛ لا يعني ذلك ضمان استمرار الحركة إلى أهداف أبعد.");
+   interpretations.push(trade.status==="ضرب الوقف SL ❌"?"تحقق سيناريو الإبطال ووصل السعر إلى وقف الخسارة.":trade.status==="حقق TP2 كاملاً"?"تحقق الهدف الثاني وأُغلقت الكمية المتبقية.":"أُغلقت الصفقة وفق حالة الإنهاء المسجلة.");
    figures.push("النتيجة: "+trade.status+" · الدخول: "+fmt(trade.entry)+" · الوقف: "+fmt(trade.sl)+" · TP1: "+fmt(trade.tp1));
    followUps.push("توقف عن التعامل مع الإشارة كصفقة مفتوحة، وراجع سبب النتيجة قبل الإشارة التالية.");
   }
@@ -598,7 +598,7 @@ useEffect(()=>{
  if(!reportReadyRef.current){reportReadyRef.current=true;for(const trade of signalLog)reportStatusRef.current.set(trade.id,trade.status);}
  const ordered=signalLog;
  let losses=0;
- for(const trade of ordered){if(trade.status==="مفتوحة")continue;if(trade.status==="ضرب الوقف SL ❌")losses++;else break;}
+ for(const trade of ordered){if(trade.status==="مفتوحة"||trade.status==="حقق TP1 جزئياً")continue;if(trade.status==="ضرب الوقف SL ❌")losses++;else break;}
  if(losses>=3&&!reportStreakGuardRef.current){
   reportStreakGuardRef.current=true;events.push("STREAK_GUARD");category="trades";
   reasons.push("تم بلوغ ثلاث خسائر متتالية في سجل الإشارات.");
@@ -753,7 +753,7 @@ return <main className="instant-root" dir="rtl"><style>{css}</style><div classNa
 {candleReadout?<><div className="candle-readout-grid">{candleReadout.items.map((item,i)=><div className={"candle-readout-item "+(item.isLive?"candle-live":"")} key={item.label}><div className="candle-readout-head"><strong>{item.label}</strong>{item.isLive&&<span className="candle-live-tag">حية · غير مغلقة</span>}</div><div className={"candle-readout-direction "+(item.direction==="صاعدة"?"candle-up":item.direction==="هابطة"?"candle-down":"")}>{item.direction}</div>{item.candle&&<><p>فتح {fmt(item.candle.open)} · إغلاق {fmt(item.candle.close)}</p><p>أعلى {fmt(item.candle.high)} · أدنى {fmt(item.candle.low)}</p><p>النطاق {fmt(item.range)} USDT</p><p>الفوليوم النسبي {item.ratio===null?"غير متاح":fmt(item.ratio,2)+"×"} {item.isLive?"(جزئي حتى الآن)":"من متوسط 20 شمعة سابقة"}</p></>}</div>)}</div><div className="candle-context"><strong>سياق الشموع المغلقة:</strong> {candleReadout.context}<p><strong>متابعة الحالية فقط:</strong> {candleReadout.liveState}. هذه الشمعة لم تغلق بعد ولا تدخل في تأكيد الكسر أو الاختراق.</p></div><p className="candle-decision">{candleReadout.summary}</p></>:<div className="instant-empty">بانتظار اكتمال بيانات الشموع للفريم المختار.</div>}
 <p className="instant-muted" style={{marginTop:9}}>الترتيب الزمني من الأقدم C-3 إلى الأحدث C-1؛ الشمعة C0 حية. هذه القراءة تفسيرية ولا تضيف أو تخصم نقاطاً من معادلة LONG / SHORT.</p>
 </section>
-<section className="instant-card"><div className="instant-market"><strong style={{fontSize:14}}>سجل أداء الإشارات والصفقات التلقائية · آخر 500</strong><div style={{display:"flex",alignItems:"center",gap:8}}><span className="instant-label">محفوظ محلياً على هذا الجهاز</span><button type="button" className="instant-clear-log" onClick={clearSignalLog} disabled={!signalLog.length}>مسح السجل</button></div></div>{signalLog.length?signalLog.map(x=><div className="instant-log-row" key={x.id}><div><strong>{x.side} · {x.frame} · {fmt(x.qty,6)} BTC</strong><div className="instant-muted">فتح {fmt(x.entry)} · SL {fmt(x.sl)} · TP1 {fmt(x.tp1)} · TP2 {fmt(x.tp2)}</div><div className="instant-muted">{new Date(x.openedAt).toLocaleString("ar")} · فوليوم {fmt(x.snapshot?.volumeRatio??0,2)}× · LONG {(x.snapshot?.longScore??0)}% / SHORT {(x.snapshot?.shortScore??0)}%</div><div className="instant-muted">اتجاه 1H {(x.snapshot?.trend1h??"—")} · 4H {(x.snapshot?.trend4h??"—")} · دعم {x.snapshot?.support?fmt(x.snapshot.support):"—"} · مقاومة {x.snapshot?.resistance?fmt(x.snapshot.resistance):"—"}</div>{x.pnl!==undefined&&<div className="instant-muted">إغلاق {fmt(x.closePrice??0)} · النتيجة {fmt(x.pnl)} USDT · {x.closedAt?new Date(x.closedAt).toLocaleString("ar"):""}</div>}</div><strong style={{color:x.status==="حقق الهدف TP1 ✅"?"#38d99b":x.status==="ضرب الوقف SL ❌"?"#ff7186":"#f4c879"}}>{x.status}</strong></div>):<div className="instant-empty">لا توجد إشارات مسجلة بعد.</div>}<p className="instant-muted" style={{marginTop:9}}>يفتح المحرك صفقة تجريبية تلقائياً عند تحقق الإشارة الصالحة، بحد أقصى صفقة واحدة مفتوحة في الوقت نفسه. تُحفظ لقطة السوق والفوليوم والاتجاهات والمستويات لحظة الفتح، وتُغلق آلياً عند TP1 أو SL.</p></section>
+<section className="instant-card"><div className="instant-market"><strong style={{fontSize:14}}>سجل أداء الإشارات والصفقات التلقائية · آخر 500</strong><div style={{display:"flex",alignItems:"center",gap:8}}><span className="instant-label">محفوظ محلياً على هذا الجهاز</span><button type="button" className="instant-clear-log" onClick={clearSignalLog} disabled={!signalLog.length}>مسح السجل</button></div></div>{signalLog.length?signalLog.map(x=><div className="instant-log-row" key={x.id}><div><strong>{x.side} · {x.frame} · {fmt(x.qty,6)} BTC</strong><div className="instant-muted">فتح {fmt(x.entry)} · SL {fmt(x.sl)} · TP1 {fmt(x.tp1)} · TP2 {fmt(x.tp2)}</div><div className="instant-muted">{new Date(x.openedAt).toLocaleString("ar")} · فوليوم {fmt(x.snapshot?.volumeRatio??0,2)}× · LONG {(x.snapshot?.longScore??0)}% / SHORT {(x.snapshot?.shortScore??0)}%</div><div className="instant-muted">اتجاه 1H {(x.snapshot?.trend1h??"—")} · 4H {(x.snapshot?.trend4h??"—")} · دعم {x.snapshot?.support?fmt(x.snapshot.support):"—"} · مقاومة {x.snapshot?.resistance?fmt(x.snapshot.resistance):"—"}</div>{(x.status==="مفتوحة"||x.status==="حقق TP1 جزئياً")&&x.tp1Hit&&<div className="instant-muted">تحقق TP1 · المتبقي {fmt(x.remainingQty??x.qty,6)} BTC · المحقق {fmt(x.realizedPnl??0)} USDT</div>}{x.pnl!==undefined&&<div className="instant-muted">إغلاق {fmt(x.closePrice??0)} · النتيجة الصافية {fmt(x.pnl)} USDT · {x.closedAt?new Date(x.closedAt).toLocaleString("ar"):""}</div>}</div><strong style={{color:(x.status==="حقق TP1 جزئياً"||x.status==="حقق TP2 كاملاً")?"#38d99b":x.status==="ضرب الوقف SL ❌"?"#ff7186":"#f4c879"}}>{x.status}</strong></div>):<div className="instant-empty">لا توجد إشارات مسجلة بعد.</div>}<p className="instant-muted" style={{marginTop:9}}>يفتح المحرك صفقة تجريبية تلقائياً عند تحقق الإشارة الصالحة، بحد أقصى صفقة واحدة مفتوحة في الوقت نفسه. تُحفظ لقطة السوق والفوليوم والاتجاهات والمستويات لحظة الفتح، يُغلق نصف الحجم عند TP1 ثم تُدار الكمية المتبقية حتى TP2 أو SL، مع احتساب رسوم المحاكاة.</p></section>
 <div className="instant-meta"><span>آخر تحديث: {data?new Date(data.updated).toLocaleTimeString("ar"):"—"}</span><span>Mark Price: {data?fmt(data.mark):"—"}</span><span>تحديث كل 12 ثانية</span></div>
 <footer className="instant-foot">Binance Public API · لا يتم إرسال أوامر تداول ولا استخدام مفاتيح حسابك. درجة التوافق ليست نسبة نجاح تاريخية.</footer>
 </div></main>;
