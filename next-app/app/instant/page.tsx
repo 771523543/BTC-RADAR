@@ -1,7 +1,7 @@
 "use client";
 import { MODES, fetchFuturesSnapshot, subscribeBinanceLive, type TradingMode } from "@/lib/market";
 import { advanceManagedTrade, calculatePositionSize } from "@/lib/trade-engine";
-import { analyze, avg, fmt, type BreakTracker, type C, type Data, type Frame, type Plan, type Trend4H, type TrainedWeights, type EventReport, type ReportEvent, type ReportCategory } from "@/lib/strategy-engine";
+import { analyze, avg, ema, fmt, type BreakTracker, type C, type Data, type Frame, type Plan, type Trend4H, type TrainedWeights, type EventReport, type ReportEvent, type ReportCategory } from "@/lib/strategy-engine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export default function InstantBTCPage(){
