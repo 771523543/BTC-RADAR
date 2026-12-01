@@ -187,7 +187,7 @@ export function calculatePositionSize(input: {
   if (distance <= 0) return invalid("مسافة وقف الخسارة تساوي صفراً.", riskBudget);
   // Include estimated entry and stop-exit fees in the risk budget.
   const riskPerUnit = distance + (entry + stopLoss) * SIMULATED_FEE_RATE;
-  const quantity = Math.min(riskBudget / riskPerUnit, capital / entry);
+  const quantity = Math.min(riskBudget / riskPerUnit, capital / (entry * (1 + SIMULATED_FEE_RATE)));
   const notional = quantity * entry;
   const actualRisk = quantity * riskPerUnit;
   if (![riskBudget, quantity, notional, actualRisk].every(Number.isFinite) ||
