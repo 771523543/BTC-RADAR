@@ -138,13 +138,17 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       ? "NO TRADE — الدرجة أقل من العتبة الاختبارية الإضافية " + scoreFloor + "/100."
       : plan.reason;
     const candidateSide = plan.longScore > plan.shortScore ? "LONG" : "SHORT";
-    const levels = proposedDecision === "NO TRADE" ? null : buildSharedTradeLevels({
-      direction: proposedDecision,
+    // Measure SL/TP geometry for the stronger directional candidate even when
+    // a separate market blocker (chop, liquidity, score gap) rejects entry.
+    // This is diagnostic only; it never overrides the live engine decision.
+    const candidateLevels = buildSharedTradeLevels({
+      direction: proposedDecision === "NO TRADE" ? candidateSide : proposedDecision,
       entry: executionPrice,
       atr: plan.atr,
       support: plan.support,
       resistance: plan.resistance,
     });
+    const levels = proposedDecision === "NO TRADE" ? null : candidateLevels;
     const invalidTradePlan = proposedDecision !== "NO TRADE" && !levels?.valid;
     const historicalDecision = invalidTradePlan ? "NO TRADE" : proposedDecision;
     const historicalReason = invalidTradePlan
@@ -177,8 +181,8 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       emaDistanceAtr: plan.emaDistanceAtr,
       support: plan.support,
       resistance: plan.resistance,
-      tradePlanValid: proposedDecision === "NO TRADE" ? null : Boolean(levels?.valid),
-      tradePlanReason: proposedDecision === "NO TRADE" ? null : levels?.reason ?? "تعذر تكوين خطة تداول صالحة.",
+      tradePlanValid: candidateLevels.valid,
+      tradePlanReason: candidateLevels.reason,
     });
     if (historicalDecision === "NO TRADE" || !levels?.valid) return null;
 
