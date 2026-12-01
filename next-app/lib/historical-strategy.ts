@@ -16,6 +16,7 @@ export type HistoricalDecisionDiagnostic = {
   shortRaw: number;
   reason: string;
   trend1h: string;
+  trend4h: string;
   overallTrend: string;
   lowLiquidity: boolean;
   chop: boolean;
@@ -119,6 +120,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       shortRaw: plan.shortRaw,
       reason: plan.reason,
       trend1h: plan.trend1h,
+      trend4h: plan.overallTrend,
       overallTrend: plan.overallTrend,
       lowLiquidity: plan.lowLiquidity,
       chop: plan.chop,
