@@ -53,16 +53,15 @@ export function buildSharedTradeLevels(input: {
   if (availableReward !== null && availableReward <= 0) {
     return invalid("مستوى المقاومة/الدعم المقابل يقع خلف الدخول؛ لا توجد مساحة هدف صالحة.");
   }
-  if (availableReward !== null && availableReward < riskDistance * minRewardRisk) {
-    return invalid("المسافة إلى المستوى المقابل لا تحقق الحد الأدنى للعائد إلى المخاطرة (" + minRewardRisk.toFixed(1) + "R).");
-  }
-
   const target2Distance = availableReward === null
     ? riskDistance * target2R
     : Math.min(riskDistance * target2R, availableReward * 0.95);
   const target1Distance = riskDistance * target1R;
-  if (target2Distance < target1Distance || target1Distance <= 0) {
-    return invalid("المساحة المتاحة لا تكفي لتحقيق TP1 وTP2 بصورة منطقية.");
+  // Check the reward actually assigned to TP2 after leaving clearance before
+  // the opposing zone, not the raw distance to that zone.
+  const minimumTargetDistance = riskDistance * Math.max(minRewardRisk, target1R);
+  if (target2Distance < minimumTargetDistance || target1Distance <= 0) {
+    return invalid("المساحة الصافية حتى قبل المستوى المقابل لا تحقق الحد الأدنى للعائد إلى المخاطرة (" + Math.max(minRewardRisk, target1R).toFixed(1) + "R).");
   }
 
   const takeProfit1 = direction === "LONG" ? entry + target1Distance : entry - target1Distance;
