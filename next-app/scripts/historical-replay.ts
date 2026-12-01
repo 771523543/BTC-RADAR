@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { HistoricalDataset } from "../lib/historical-data";
+import type { HistoricalDecisionDiagnostic } from "../lib/historical-strategy";
 import type { BacktestTrade } from "../lib/backtest";
 import { runInstantHistoricalBacktest } from "../lib/historical-strategy";
 import type { TrainedWeights } from "../lib/strategy-engine";
@@ -56,6 +57,7 @@ async function main() {
   };
 
   const runs = modes.map(mode => {
+    const decisions: HistoricalDecisionDiagnostic[] = [];
     const replay = runInstantHistoricalBacktest({
       marketCandles: dataset.marketCandles,
       funding,
@@ -67,10 +69,34 @@ async function main() {
       capital,
       minWarmupCandles: 240,
       maxHoldingCandles: 96,
+      onDecision: diagnostic => decisions.push(diagnostic),
     });
     const closed = replay.trades.filter(t => t.status !== "مفتوحة عند نهاية الاختبار");
+    const blockers = new Map<string, number>();
+    for (const diagnostic of decisions) {
+      if (diagnostic.decision !== "NO TRADE") continue;
+      const blocker = diagnostic.reason.replace(/^NO TRADE — /, "").split(" · ")[0].split("؛")[0].trim();
+      blockers.set(blocker, (blockers.get(blocker) ?? 0) + 1);
+    }
+    const directionalDiagnostics = {
+      evaluatedDecisions: decisions.length,
+      longHigherScore: decisions.filter(d => d.longScore > d.shortScore).length,
+      shortHigherOrTiedScore: decisions.filter(d => d.longScore <= d.shortScore).length,
+      activatedLong: decisions.filter(d => d.decision === "LONG").length,
+      activatedShort: decisions.filter(d => d.decision === "SHORT").length,
+      noTrade: decisions.filter(d => d.decision === "NO TRADE").length,
+      averageLongScore: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.longScore, 0) / decisions.length).toFixed(2)) : null,
+      averageShortScore: decisions.length ? Number((decisions.reduce((sum, d) => sum + d.shortScore, 0) / decisions.length).toFixed(2)) : null,
+      trend1h: {
+        bullish: decisions.filter(d => d.trend1h === "صاعد").length,
+        bearish: decisions.filter(d => d.trend1h === "هابط").length,
+        neutral: decisions.filter(d => d.trend1h === "محايد").length,
+      },
+      topNoTradeBlockers: [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, count]) => ({ reason, count })),
+    };
     return {
       mode,
+      directionalDiagnostics,
       overall: {
         closedTrades: replay.closedTrades,
         openAtEnd: replay.openAtEnd,
