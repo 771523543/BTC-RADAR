@@ -100,7 +100,7 @@ export default function HistoricalBacktestPage() {
           <label className="space-y-2 text-sm text-slate-300">
             الفترة التاريخية
             <select value={days} onChange={e => setDays(Number(e.target.value))} disabled={loading} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white">
-              <option value={7}>7 أيام</option>
+              <option value={10}>10 أيام</option>
               <option value={14}>14 يوماً</option>
               <option value={30}>30 يوماً</option>
             </select>
