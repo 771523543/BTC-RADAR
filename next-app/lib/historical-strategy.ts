@@ -1,6 +1,6 @@
-import { MODES, ema as marketEma, type TradingMode } from "./market";
+import { ema as marketEma, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
-import type { BacktestSignal, HistoricalSignalProvider } from "./backtest";
+import { runHistoricalBacktest, type BacktestResult, type BacktestSignal, type HistoricalSignalProvider } from "./backtest";
 import { analyze, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
 
 export type HistoricalFundingPoint = { time: number; rate: number };
@@ -115,4 +115,21 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     };
     return signal;
   };
+}
+
+/** Complete 15m Instant replay using the same walk-forward execution engine. */
+export function runInstantHistoricalBacktest(input: InstantHistoricalInput & {
+  capital?: number;
+  minWarmupCandles?: number;
+  maxHoldingCandles?: number;
+}): BacktestResult {
+  const frame = input.frame ?? "15m";
+  const provider = createInstantHistoricalSignalProvider(input);
+  return runHistoricalBacktest({
+    candles: input.marketCandles[frame],
+    getSignal: provider,
+    capital: input.capital ?? 10_000,
+    minWarmupCandles: input.minWarmupCandles ?? 240,
+    maxHoldingCandles: input.maxHoldingCandles ?? 96,
+  });
 }
