@@ -33,7 +33,7 @@ export default function CandleAnalysis(){
   });
   const load=async()=>{
    try{
-    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],180);
+    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],240);
     if(!active)return;
     const parsed={m5:snapshot.candles["5m"],m15:snapshot.candles["15m"],h1:snapshot.candles["1h"],h4:snapshot.candles["4h"]};
     setFrames(parsed);setPrice(snapshot.price);
