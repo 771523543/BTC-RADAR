@@ -3,7 +3,7 @@ import { buildSharedTradeLevels } from "./trade-engine";
 import { runHistoricalBacktest, type BacktestResult, type BacktestSignal, type HistoricalSignalProvider } from "./backtest";
 import { analyze, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
 
-export type HistoricalFundingPoint = { time: number; rate: number };
+export type HistoricalFundingPoint = { time: number; rate: number; markPrice?: number };
 export type HistoricalOpenInterestPoint = { time: number; value: number };
 export type HistoricalOiMode = "none" | "4h-proxy";
 
@@ -128,6 +128,7 @@ export function runInstantHistoricalBacktest(input: InstantHistoricalInput & {
   return runHistoricalBacktest({
     candles: input.marketCandles[frame],
     getSignal: provider,
+    fundingEvents: input.funding,
     capital: input.capital ?? 10_000,
     minWarmupCandles: input.minWarmupCandles ?? 240,
     maxHoldingCandles: input.maxHoldingCandles ?? 96,
