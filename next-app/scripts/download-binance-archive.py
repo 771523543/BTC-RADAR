@@ -1,33 +1,29 @@
 #!/usr/bin/env python3
-"""Download official Binance USD-M Futures daily kline archives for a reproducible replay."""
+"""Download official Binance USD-M Futures daily archives for a reproducible replay."""
 import concurrent.futures
 import csv
 import datetime as dt
-import hashlib
 import io
 import json
 import os
 import time
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 SYMBOL = "BTCUSDT"
-BASE = "https://data.binance.vision/data/futures/um/daily/klines"
+BASE = "https://data.binance.vision/data/futures/um"
 DAYS = int(os.environ.get("BACKTEST_DAYS", "30"))
 OUT = Path("historical-dataset.json")
 INTERVALS = ("5m", "15m", "1h", "4h")
+UTC = dt.timezone.utc
 
 
 def utc_day(value: dt.date) -> int:
-    return int(dt.datetime.combine(value, dt.time.min, tzinfo=dt.timezone.utc).timestamp() * 1000)
+    return int(dt.datetime.combine(value, dt.time.min, tzinfo=UTC).timestamp() * 1000)
 
 
-def download_one(interval: str, day: dt.date):
-    stamp = day.isoformat()
-    filename = f"{SYMBOL}-{interval}-{stamp}.zip"
-    url = f"{BASE}/{SYMBOL}/{interval}/{filename}"
+def read_zip_csv(url: str):
     last_error = None
     for attempt in range(3):
         try:
@@ -40,30 +36,9 @@ def download_one(interval: str, day: dt.date):
                     raise ValueError(f"Corrupt ZIP member: {bad}")
                 csv_names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
                 if not csv_names:
-                    raise ValueError(f"No CSV found in {filename}")
+                    raise ValueError(f"No CSV found in {url}")
                 with archive.open(csv_names[0]) as raw:
-                    text = io.TextIOWrapper(raw, encoding="utf-8")
-                    rows = []
-                    for row in csv.reader(text):
-                        if not row or len(row) < 7:
-                            continue
-                        try:
-                            open_time = int(float(row[0]))
-                            candle = [
-                                open_time,
-                                float(row[1]),
-                                float(row[2]),
-                                float(row[3]),
-                                float(row[4]),
-                                float(row[5]),
-                                int(float(row[6])),
-                            ]
-                        except (ValueError, TypeError):
-                            # Futures archive files may include a header row.
-                            continue
-                        if candle[6] > candle[0] and candle[1] > 0 and candle[3] > 0 and candle[2] >= max(candle[1], candle[4]) and candle[3] <= min(candle[1], candle[4]) and candle[5] >= 0:
-                            rows.append(candle)
-            return interval, day, rows
+                    return list(csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8")))
         except Exception as exc:
             last_error = exc
             if attempt < 2:
@@ -71,18 +46,115 @@ def download_one(interval: str, day: dt.date):
     raise RuntimeError(f"Failed to download {url}: {last_error}")
 
 
+def download_one(interval: str, day: dt.date):
+    stamp = day.isoformat()
+    filename = f"{SYMBOL}-{interval}-{stamp}.zip"
+    url = f"{BASE}/daily/klines/{SYMBOL}/{interval}/{filename}"
+    rows = read_zip_csv(url)
+    candles = []
+    for row in rows:
+        try:
+            open_time = int(float(row.get("open_time", row.get("0", ""))))
+            candle = {
+                "time": open_time,
+                "open": float(row["open"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "close": float(row["close"]),
+                "volume": float(row["volume"]),
+                "closeTime": int(float(row["close_time"])),
+            }
+        except (ValueError, TypeError, KeyError):
+            continue
+        if (
+            candle["closeTime"] > candle["time"]
+            and candle["open"] > 0
+            and candle["low"] > 0
+            and candle["high"] >= max(candle["open"], candle["close"])
+            and candle["low"] <= min(candle["open"], candle["close"])
+            and candle["volume"] >= 0
+        ):
+            candles.append(candle)
+    return interval, day, candles
+
+
+def download_metrics(day: dt.date):
+    stamp = day.isoformat()
+    filename = f"{SYMBOL}-metrics-{stamp}.zip"
+    url = f"{BASE}/daily/metrics/{SYMBOL}/{filename}"
+    rows = read_zip_csv(url)
+    points = []
+    for row in rows:
+        try:
+            created = dt.datetime.strptime(row["create_time"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+            value = float(row["sum_open_interest"])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if value <= 0:
+            continue
+        # Binance Vision's USD-M metrics labels changed in June 2026. For
+        # post-change archives, the stock OI snapshot is observed five minutes
+        # after the create_time label; shift availability forward to avoid
+        # introducing a future OI value into the decision candle.
+        if day >= dt.date(2026, 6, 25):
+            created += dt.timedelta(minutes=5)
+        points.append({"time": int(created.timestamp() * 1000), "value": value})
+    return day, points
+
+
+def month_range(start: dt.date, end: dt.date):
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        yield year, month
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+
+
+def first_monday_of_next_month(year: int, month: int) -> dt.date:
+    if month == 12:
+        first = dt.date(year + 1, 1, 1)
+    else:
+        first = dt.date(year, month + 1, 1)
+    return first + dt.timedelta(days=(7 - first.weekday()) % 7)
+
+
+def download_funding(start_day: dt.date, end_day: dt.date):
+    events = []
+    warnings = []
+    today = dt.datetime.now(UTC).date()
+    for year, month in month_range(start_day, end_day):
+        publication_day = first_monday_of_next_month(year, month)
+        if today < publication_day:
+            warnings.append(f"Funding archive for {year}-{month:02d} is not published yet; a dated Binance REST snapshot may be used if available.")
+            continue
+        ym = f"{year:04d}-{month:02d}"
+        filename = f"{SYMBOL}-fundingRate-{ym}.zip"
+        url = f"{BASE}/monthly/fundingRate/{SYMBOL}/{filename}"
+        try:
+            rows = read_zip_csv(url)
+        except Exception as exc:
+            warnings.append(f"Funding archive {ym} unavailable: {exc}")
+            continue
+        for row in rows:
+            try:
+                time_ms = int(float(row["calc_time"]))
+                rate = float(row["last_funding_rate"])
+            except (ValueError, TypeError, KeyError):
+                continue
+            if utc_day(start_day) <= time_ms < utc_day(end_day + dt.timedelta(days=1)):
+                events.append({"time": time_ms, "rate": rate})
+    unique = {event["time"]: event for event in events}
+    return [unique[key] for key in sorted(unique)], warnings
+
+
 def main():
     if DAYS < 10 or DAYS > 30:
         raise ValueError("BACKTEST_DAYS must be between 10 and 30.")
 
-    # BACKTEST_END_DATE is an exclusive UTC boundary; daily archives are
-    # available after the UTC day completes. Defaults to the start of today.
     requested_end = os.environ.get("BACKTEST_END_DATE")
-    end_exclusive = (
-        dt.date.fromisoformat(requested_end)
-        if requested_end
-        else dt.datetime.now(dt.timezone.utc).date()
-    )
+    end_exclusive = dt.date.fromisoformat(requested_end) if requested_end else dt.datetime.now(UTC).date()
     end_day = end_exclusive - dt.timedelta(days=1)
     start_day = end_day - dt.timedelta(days=DAYS - 1)
     warmup_day = start_day - dt.timedelta(days=10)
@@ -95,53 +167,72 @@ def main():
             requests.append((interval, day))
             day += dt.timedelta(days=1)
 
-    print(f"Downloading {len(requests)} official Binance USD-M daily kline archives...")
-    collected = {interval: [] for interval in INTERVALS}
+    metrics_days = []
+    day = start_day
+    while day <= end_day:
+        metrics_days.append(day)
+        day += dt.timedelta(days=1)
+
+    print(f"Downloading {len(requests)} official Binance USD-M kline archives and {len(metrics_days)} OI metrics archives...")
+    market_rows = {interval: [] for interval in INTERVALS}
+    open_interest = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(download_one, interval, day) for interval, day in requests]
+        futures.extend(pool.submit(download_metrics, day) for day in metrics_days)
         completed = 0
         for future in concurrent.futures.as_completed(futures):
-            interval, day, rows = future.result()
-            collected[interval].extend(rows)
+            value = future.result()
+            if len(value) == 3:
+                interval, day, rows = value
+                market_rows[interval].extend(rows)
+            else:
+                day, points = value
+                open_interest.extend(points)
             completed += 1
             if completed % 20 == 0 or completed == len(futures):
-                print(f"Downloaded {completed}/{len(futures)} daily archives")
+                print(f"Downloaded {completed}/{len(futures)} archives")
 
     market = {}
-    for interval, rows in collected.items():
-        unique = {int(row[0]): row for row in rows}
-        ordered = [unique[key] for key in sorted(unique)]
-        market[interval] = [
-            {
-                "time": row[0],
-                "open": row[1],
-                "high": row[2],
-                "low": row[3],
-                "close": row[4],
-                "volume": row[5],
-                "closeTime": row[6],
-            }
-            for row in ordered
-        ]
+    for interval, rows in market_rows.items():
+        unique = {int(row["time"]): row for row in rows}
+        market[interval] = [unique[key] for key in sorted(unique)]
+
+    open_interest = [
+        point for point in sorted(open_interest, key=lambda item: item["time"])
+        if utc_day(start_day) <= point["time"] < utc_day(end_day + dt.timedelta(days=1))
+    ]
+    oi_unique = {point["time"]: point for point in open_interest}
+    open_interest = [oi_unique[key] for key in sorted(oi_unique)]
 
     if len(market["15m"]) < 260 or len(market["5m"]) < 25 or len(market["1h"]) < 50 or len(market["4h"]) < 50:
         raise RuntimeError("Downloaded Binance archive does not contain enough candles for the requested replay.")
 
+    funding, funding_warnings = download_funding(start_day, end_day)
+    warnings = [
+        "Candles loaded from Binance official USD-M Futures public archives.",
+        "Open Interest loaded from Binance daily metrics archives; post-2026-06-25 create_time labels were shifted forward by 5 minutes to avoid lookahead.",
+        "The replay uses complete UTC days only; the current partial UTC day is excluded.",
+    ]
+    if not open_interest:
+        warnings.append("No historical OI metrics were available; OI was disabled.")
+    if not funding:
+        warnings.append("No funding events were available from monthly archives; funding PnL is zero unless a dated REST snapshot is merged.")
+    warnings.extend(funding_warnings)
+
     result = {
         "marketCandles": market,
-        "funding": [],
-        "openInterest": [],
-        "warnings": [
-            "Candles loaded from Binance official USD-M Futures public archives.",
-            "Funding history was not included in the archive replay; funding PnL is zero for this run.",
-            "Historical Open Interest was not included in the archive replay; OI was disabled.",
-            "The replay uses complete UTC days only; the current partial UTC day is excluded.",
-        ],
+        "funding": funding,
+        "openInterest": open_interest,
+        "warnings": warnings,
         "startTime": utc_day(start_day),
         "endTime": utc_day(end_day + dt.timedelta(days=1)),
     }
     OUT.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
-    print(f"Saved {OUT}: " + ", ".join(f"{k}={len(v)}" for k, v in market.items()))
+    print(
+        f"Saved {OUT}: "
+        + ", ".join(f"{k}={len(v)}" for k, v in market.items())
+        + f", funding={len(funding)}, OI={len(open_interest)}"
+    )
 
 
 if __name__ == "__main__":
