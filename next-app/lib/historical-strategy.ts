@@ -6,8 +6,22 @@ import { analyze, type BreakTracker, type C, type Data, type Frame, type Trained
 export type HistoricalFundingPoint = { time: number; rate: number; markPrice?: number };
 export type HistoricalOpenInterestPoint = { time: number; value: number };
 export type HistoricalOiMode = "none" | "5m" | "15m" | "4h-proxy";
+export type HistoricalDecisionDiagnostic = {
+  time: number;
+  decision: "LONG" | "SHORT" | "NO TRADE";
+  longScore: number;
+  shortScore: number;
+  longRaw: number;
+  shortRaw: number;
+  reason: string;
+  trend1h: string;
+  overallTrend: string;
+  lowLiquidity: boolean;
+  chop: boolean;
+};
 
 export type InstantHistoricalInput = {
+  onDecision?: (diagnostic: HistoricalDecisionDiagnostic) => void;
   marketCandles: Record<Frame, readonly C[]>;
   funding: readonly HistoricalFundingPoint[];
   openInterest?: readonly HistoricalOpenInterestPoint[];
@@ -94,6 +108,19 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     const plan = analyze(data, frame, tracker, input.weights ?? null,
       input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
       mode, asOfTime, true);
+    input.onDecision?.({
+      time: last.closeTime,
+      decision: plan.evaluation.decision,
+      longScore: plan.longScore,
+      shortScore: plan.shortScore,
+      longRaw: plan.longRaw,
+      shortRaw: plan.shortRaw,
+      reason: plan.reason,
+      trend1h: plan.trend1h,
+      overallTrend: plan.overallTrend,
+      lowLiquidity: plan.lowLiquidity,
+      chop: plan.chop,
+    });
     if (plan.evaluation.decision === "NO TRADE") return null;
 
     const direction = plan.evaluation.decision;
