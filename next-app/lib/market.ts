@@ -114,17 +114,22 @@ const hosts = (market: Market) => market === "futures"
 export async function binance<T>(market: Market, path: string): Promise<T> {
   let last: unknown;
   for (const host of hosts(market)) {
-    try {
-      const response = await fetch(host + path, { cache: "no-store" });
-      const body = await response.text();
-      if (!response.ok) throw new Error(host + " HTTP " + response.status + (body ? " · " + body.slice(0, 180) : ""));
-      if (!body.trim()) throw new Error(host + " returned an empty body for " + path);
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        return JSON.parse(body) as T;
-      } catch {
-        throw new Error(host + " returned invalid JSON for " + path + " · " + body.slice(0, 180));
+        const response = await fetch(host + path, { cache: "no-store" });
+        const body = await response.text();
+        if (!response.ok) throw new Error(host + " HTTP " + response.status + (body ? " · " + body.slice(0, 180) : ""));
+        if (!body.trim()) throw new Error(host + " returned an empty body for " + path);
+        try {
+          return JSON.parse(body) as T;
+        } catch {
+          throw new Error(host + " returned invalid JSON for " + path + " · " + body.slice(0, 180));
+        }
+      } catch (error) {
+        last = error;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
       }
-    } catch (error) { last = error; }
+    }
   }
   throw last instanceof Error ? last : new Error("تعذر الاتصال بواجهات Binance");
 }
