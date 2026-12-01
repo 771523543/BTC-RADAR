@@ -186,7 +186,7 @@ export function runHistoricalBacktest(input: {
     });
   };
 
-  for (let i = minWarmupCandles; i < ordered.length - 1; i++) {
+  for (let i = minWarmupCandles; i < ordered.length; i++) {
     const candle = ordered[i];
 
     // Funding timestamps align with candle opens; charge only positions already open at settlement.
@@ -237,7 +237,7 @@ export function runHistoricalBacktest(input: {
       }
     }
 
-    if (!active) {
+    if (!active && i < ordered.length - 1) {
       evaluatedSignals += 1;
       const history = ordered.slice(0, i + 1);
       const executionCandle = ordered[i + 1];
