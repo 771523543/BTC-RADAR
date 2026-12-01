@@ -56,3 +56,15 @@ jobs:
           BACKTEST_MODE: balanced
           BACKTEST_COMPARE_MODES: "true"
         run: npx --yes tsx scripts/historical-replay.ts
+      - name: Download earlier 30-day out-of-sample window
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_END_DATE: "2026-10-02"
+        run: python3 scripts/download-binance-archive.py
+      - name: Replay earlier 30-day window across all trading modes
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_CAPITAL: "10000"
+          BACKTEST_MODE: balanced
+          BACKTEST_COMPARE_MODES: "true"
+        run: npx --yes tsx scripts/historical-replay.ts
