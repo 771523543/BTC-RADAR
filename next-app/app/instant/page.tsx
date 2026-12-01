@@ -589,6 +589,13 @@ useEffect(()=>{
    followUps.push("تابع الهدف والوقف؛ لا توسع الوقف عند تحرك السعر عكس السيناريو.");
   }
   const previous=reportStatusRef.current.get(trade.id);
+  if(previous==="مفتوحة"&&trade.status==="حقق TP1 جزئياً"){
+   events.push("TP1_PARTIAL");category="trades";
+   reasons.push("وصل السعر إلى TP1 وأُغلق نصف حجم الصفقة وفق محرك الإدارة الموحد.");
+   interpretations.push("تحقق الهدف الأول جزئياً؛ بقيت كمية مفتوحة تدار حتى TP2 أو وقف الخسارة، ولا تُسجل الصفقة على أنها مغلقة بالكامل.");
+   figures.push("TP1 "+fmt(trade.tp1)+" · الكمية الأصلية "+fmt(trade.qty,6)+" BTC · الكمية المتبقية "+fmt(trade.remainingQty??trade.qty,6)+" BTC · الربح المحقق بعد الرسوم "+fmt(trade.realizedPnl??0)+" USDT.");
+   followUps.push("اترك الكمية المتبقية وفق الخطة الأصلية؛ لا توسع الوقف ولا تفترض أن TP2 مضمون.");
+  }
   if((previous==="مفتوحة"||previous==="حقق TP1 جزئياً")&&trade.status!=="مفتوحة"&&trade.status!=="حقق TP1 جزئياً"){
    events.push("TRADE_CLOSED_OR_EXPIRED");category="trades";
    reasons.push("تغيرت نتيجة الإشارة المسجلة من مفتوحة إلى "+trade.status+".");
