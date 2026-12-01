@@ -30,6 +30,21 @@ export function resolveLevelEvidence(input:LevelEvidenceInput){
  const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.nearResistance||input.resistanceRejection||resistanceSweep;
  return{support,resistance,supportSweep,resistanceSweep};
 }
+export type CrossedLevel={type:BreakType;level:number};
+/** Find a real pivot level crossed between two consecutive prices.
+ * Pivot identity comes from marketLevels.all, never from nearest-above/below display lists.
+ */
+export function findCrossedLevel(levels:Array<{price:number;side:"support"|"resistance"}>,fromPrice:number,toPrice:number):CrossedLevel|null{
+ if(!Number.isFinite(fromPrice)||!Number.isFinite(toPrice)||fromPrice===toPrice)return null;
+ const crossed=levels.filter(level=>Number.isFinite(level.price)&&level.price>0&&(
+  level.side==="support"?fromPrice>=level.price&&toPrice<level.price:
+  fromPrice<=level.price&&toPrice>level.price
+ ));
+ if(!crossed.length)return null;
+ crossed.sort((a,b)=>Math.abs(fromPrice-a.price)-Math.abs(fromPrice-b.price));
+ const level=crossed[0];
+ return{type:level.side==="support"?"BROKEN_SUPPORT":"BROKEN_RESISTANCE",level:level.price};
+}
 export function pattern(c:C[],ctx:PatternContext):Pattern{
  const empty:Pattern={name:"لا يوجد نموذج قوي",nameAr:"لا يوجد نموذج واضح",kind:"neutral",score:0,type:"—",confirmation:0,status:"none",detail:"لا يوجد نموذج مكتمل ضمن آخر الشموع المغلقة",signal:null,volumeConfirmed:false};
  if(c.length<4)return empty;
@@ -106,6 +121,11 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const marketLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry,asOfTime);
  const support=marketLevels.support[0]?.price??null;
  const resistance=marketLevels.resistance[0]?.price??null;
+ const previousClosed=c.length>1?c[c.length-2]:last;
+ const closedBreakCandidate=findCrossedLevel(marketLevels.all,previousClosed.close,last.close);
+ const liveBreakCandidate=findCrossedLevel(marketLevels.all,last.close,entry);
+ const brokenSupport=marketLevels.all.filter(level=>level.side==="support"&&level.price>entry).sort((x,y)=>x.price-y.price)[0]??null;
+ const brokenResistance=marketLevels.all.filter(level=>level.side==="resistance"&&level.price<entry).sort((x,y)=>y.price-x.price)[0]??null;
  const levelWindow=c.slice(-80);
  const rangeLow=levelWindow.length?Math.min(...levelWindow.map(x=>x.low)):null;
  const rangeHigh=levelWindow.length?Math.max(...levelWindow.map(x=>x.high)):null;
@@ -120,7 +140,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const nearResistance=resistance!==null&&entry<=resistance&&last.close<=resistance&&resistanceDistance!==null&&resistanceDistance<=nearThreshold;
  const supportBounce=support!==null&&entry>=support&&last.low<=support+nearDistance&&last.close>support&&last.close>last.open;
  const resistanceRejection=resistance!==null&&entry<=resistance&&last.high>=resistance-nearDistance&&last.close<resistance&&last.close<last.open;
- const priceBelowSupport=support!==null&&Number.isFinite(support)&&Number.isFinite(entry)&&entry<support,priceAboveResistance=resistance!==null&&Number.isFinite(resistance)&&Number.isFinite(entry)&&entry>resistance;
+ const priceBelowSupport=brokenSupport!==null,priceAboveResistance=brokenResistance!==null;
  const supportSweep=support!==null&&last.low<support&&last.close>support&&last.close>last.open;
  const resistanceSweep=resistance!==null&&last.high>resistance&&last.close<resistance&&last.close<last.open;
  const levelEvidence=resolveLevelEvidence({priceBelowSupport,priceAboveResistance,nearSupport,nearResistance,supportBounce,resistanceRejection,supportSweep,resistanceSweep});
@@ -129,17 +149,16 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const priorWindow=c.slice(-21,-1),oldLow=priorWindow.length?Math.min(...priorWindow.map(x=>x.low)):last.low,oldHigh=priorWindow.length?Math.max(...priorWindow.map(x=>x.high)):last.high;
  const sweepLow=last.low<oldLow&&last.close>oldLow,sweepHigh=last.high>oldHigh&&last.close<oldHigh;
  const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a});
- const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=support!==null&&last.close<support-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=resistance!==null&&last.close>resistance+atrBuffer&&last.close>last.open&&volRatio>=1.05;
+ const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=closedBreakCandidate?.type==="BROKEN_SUPPORT"&&last.close<closedBreakCandidate.level-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=closedBreakCandidate?.type==="BROKEN_RESISTANCE"&&last.close>closedBreakCandidate.level+atrBuffer&&last.close>last.open&&volRatio>=1.05;
  const supportScoreEvidence=supportEvidence&&!(pat.status==="weak"&&pat.kind==="bull");
  const resistanceScoreEvidence=resistanceEvidence&&!(pat.status==="weak"&&pat.kind==="bear");
- const supportOverrun=support!==null&&priceBelowSupport?support-entry:0;
- const resistanceOverrun=resistance!==null&&priceAboveResistance?entry-resistance:0;
- const supportOverrunPct=support!==null&&support>0?supportOverrun/support*100:0;
- const resistanceOverrunPct=resistance!==null&&resistance>0?resistanceOverrun/resistance*100:0;
+ const supportOverrun=brokenSupport?brokenSupport.price-entry:0;
+ const resistanceOverrun=brokenResistance?entry-brokenResistance.price:0;
+ const supportOverrunPct=brokenSupport?supportOverrun/brokenSupport.price*100:0;
+ const resistanceOverrunPct=brokenResistance?resistanceOverrun/brokenResistance.price*100:0;
  const supportBreakConfirmed=breakdownConfirmed,resistanceBreakConfirmed=breakoutConfirmed;
  // Stateful post-break tracking: closed candles confirm the break; live price only marks an intrabar breach/retest.
  if(tracker.frame!==frame)Object.assign(tracker,{frame,level:null,type:null,status:null,remaining:0,lastCandleTime:0,detail:"",impactLong:0,impactShort:0,breakVolumeRatio:undefined,testVolumeRatio:undefined});
- const previousClosed=c.length>1?c[c.length-2]:last;
  const liveCandle=s.chartCandles.length?s.chartCandles[s.chartCandles.length-1]:last;
  const buffer=Math.max(a*.15,entry*.0001);
  const volumeOk=Number.isFinite(volRatio)&&volRatio>=1.05;
@@ -187,11 +206,11 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
    else if(tracker.status!=="retest-confirmed")tracker.detail="متابعة المستوى المرجعي المكسور · متبقٍ "+tracker.remaining+" شمعة مغلقة.";
   }
   if(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired"){
-   const brokeSupport=support!==null&&previousClosed.close>=support&&closedBelow(support);
-   const brokeResistance=resistance!==null&&previousClosed.close<=resistance&&closedAbove(resistance);
+   const brokeSupport=closedBreakCandidate?.type==="BROKEN_SUPPORT";
+   const brokeResistance=closedBreakCandidate?.type==="BROKEN_RESISTANCE";
    if(brokeSupport||brokeResistance){
-    const newType:BreakType=brokeSupport?"BROKEN_SUPPORT":"BROKEN_RESISTANCE";
-    const newLevel=brokeSupport?support:resistance;
+    const newType:BreakType=closedBreakCandidate!.type;
+    const newLevel=closedBreakCandidate!.level;
     if(newLevel!==null){
      tracker.level=newLevel;tracker.type=newType;tracker.status="confirmed";tracker.remaining=12;
      tracker.breakVolumeRatio=volRatio;tracker.testVolumeRatio=undefined;tracker.detail=(brokeSupport?"كسر مؤكد بإغلاق شمعة — ":"اختراق مؤكد بإغلاق شمعة — ")+confirmationText(newType,newLevel);
@@ -200,10 +219,10 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
   }
  }
  // Keep the exact reference fixed while the radar is active; live price cannot silently replace it.
- if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceBelowSupport&&support!==null&&!(last.close<support)){
-  tracker.level=support;tracker.type="BROKEN_SUPPORT";tracker.status="instant";tracker.remaining=12;tracker.detail="كسر لحظي للدعم؛ السعر الحالي أسفل المستوى لكن آخر شمعة مغلقة لم تؤكد الكسر.";
- }else if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&priceAboveResistance&&resistance!==null&&!(last.close>resistance)){
-  tracker.level=resistance;tracker.type="BROKEN_RESISTANCE";tracker.status="instant";tracker.remaining=12;tracker.detail="اختراق لحظي للمقاومة؛ السعر الحالي أعلى المستوى لكن آخر شمعة مغلقة لم تؤكد الاختراق.";
+ if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&liveBreakCandidate?.type==="BROKEN_SUPPORT"){
+  tracker.level=liveBreakCandidate.level;tracker.type="BROKEN_SUPPORT";tracker.status="instant";tracker.remaining=12;tracker.detail="كسر لحظي للدعم المرجعي "+fmt(liveBreakCandidate.level)+"؛ السعر الحالي أسفل المستوى لكن آخر شمعة مغلقة لم تؤكد الكسر.";
+ }else if(!closedCandleOnly&&(!tracker.type||tracker.status==="reclaimed"||tracker.status==="expired")&&liveBreakCandidate?.type==="BROKEN_RESISTANCE"){
+  tracker.level=liveBreakCandidate.level;tracker.type="BROKEN_RESISTANCE";tracker.status="instant";tracker.remaining=12;tracker.detail="اختراق لحظي للمقاومة المرجعية "+fmt(liveBreakCandidate.level)+"؛ السعر الحالي أعلى المستوى لكن آخر شمعة مغلقة لم تؤكد الاختراق.";
  }
  const activeBreak=!!tracker.type&&tracker.level!==null&&tracker.status!=="reclaimed"&&tracker.status!=="expired";
  if(!closedCandleOnly&&activeBreak&&tracker.status!=="instant"&&tracker.status!=="retest-confirmed"){
