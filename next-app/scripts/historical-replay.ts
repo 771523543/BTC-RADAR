@@ -117,6 +117,10 @@ async function main() {
         averageRangeWidthAtr: average(ratios),
         medianRangeWidthAtr: median,
         averageEmaDistanceAtr: average(rows.map(d => d.emaDistanceAtr).filter(Number.isFinite)),
+        averageRiskDistanceAtr: average(rows.filter(d => d.atr > 0).map(d => d.candidateRiskDistance / d.atr)),
+        averageAvailableRewardAtr: average(rows.filter(d => d.atr > 0 && d.candidateAvailableReward !== null).map(d => (d.candidateAvailableReward as number) / d.atr)),
+        averageCandidateRewardRisk: average(rows.map(d => d.candidateRewardRiskRatio)),
+        candidatesBelowMinimumRewardRisk: rows.filter(d => d.candidateRewardRiskRatio > 0 && d.candidateRewardRiskRatio < 1.5).length,
         planRejectionReasons: [...reasons.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
       };
     };
