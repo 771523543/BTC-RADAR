@@ -35,6 +35,9 @@ export type HistoricalDecisionDiagnostic = {
   resistance: number | null;
   tradePlanValid: boolean | null;
   tradePlanReason: string | null;
+  candidateRiskDistance: number;
+  candidateAvailableReward: number | null;
+  candidateRewardRiskRatio: number;
 };
 
 export type InstantHistoricalInput = {
@@ -183,6 +186,9 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       resistance: plan.resistance,
       tradePlanValid: candidateLevels.valid,
       tradePlanReason: candidateLevels.reason,
+      candidateRiskDistance: candidateLevels.riskDistance,
+      candidateAvailableReward: candidateLevels.availableReward,
+      candidateRewardRiskRatio: candidateLevels.rewardRiskRatio,
     });
     if (historicalDecision === "NO TRADE" || !levels?.valid) return null;
 
