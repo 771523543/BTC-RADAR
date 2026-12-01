@@ -241,6 +241,18 @@ export function runHistoricalBacktest(input: {
       }
     }
 
+    // Mark the portfolio to market only after the position's actual entry time.
+    // Include realized partial exits, funding, and the remaining floating PnL.
+    let markedEquity = realizedEquity;
+    if (active && active.openedAt <= candle.time) {
+      const remaining = Number.isFinite(active.remainingQty)
+        ? Math.max(0, active.remainingQty as number)
+        : active.qty;
+      markedEquity += (active.realizedPnl ?? 0) + pnlFor(active, candle.close, remaining);
+    }
+    peakEquity = Math.max(peakEquity, markedEquity);
+    maxDrawdown = Math.max(maxDrawdown, peakEquity - markedEquity);
+
     if (!active && i < ordered.length - 1) {
       evaluatedSignals += 1;
       const history = ordered.slice(0, i + 1);
@@ -295,17 +307,6 @@ export function runHistoricalBacktest(input: {
       };
     }
 
-    // Mark the portfolio to market only after the position's actual entry time.
-    // Include realized partial exits, funding, and the remaining floating PnL.
-    let markedEquity = realizedEquity;
-    if (active && active.openedAt <= candle.time) {
-      const remaining = Number.isFinite(active.remainingQty)
-        ? Math.max(0, active.remainingQty as number)
-        : active.qty;
-      markedEquity += (active.realizedPnl ?? 0) + pnlFor(active, candle.close, remaining);
-    }
-    peakEquity = Math.max(peakEquity, markedEquity);
-    maxDrawdown = Math.max(maxDrawdown, peakEquity - markedEquity);
   }
 
   const openAtEnd = active ? 1 : 0;
