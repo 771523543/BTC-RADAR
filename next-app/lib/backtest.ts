@@ -16,6 +16,8 @@ export type BacktestCandle = {
   volume: number;
 };
 
+export type BacktestFundingEvent = { time: number; rate: number; markPrice?: number };
+
 export type BacktestSignal = {
   side: TradeDirection;
   stopLoss: number;
@@ -46,6 +48,7 @@ export type BacktestTrade = {
   exitPrice?: number;
   closedAt?: number;
   netPnl: number;
+  fundingPnl: number;
   returnOnRisk: number;
 };
 
@@ -58,6 +61,7 @@ type ManagedBacktestTrade = ManagedTrade & {
   setup: BacktestSignal["setup"];
   score?: number;
   barsHeld: number;
+  fundingPnl: number;
 };
 
 export type BacktestResult = {
@@ -85,6 +89,7 @@ export type BacktestResult = {
   timeClosures: number;
   failedBreakouts: number;
   feeRatePerSide: number;
+  fundingNetPnl: number;
   trades: BacktestTrade[];
 };
 
@@ -108,6 +113,7 @@ export function runHistoricalBacktest(input: {
   capital: number;
   minWarmupCandles?: number;
   maxHoldingCandles?: number;
+  fundingEvents?: readonly BacktestFundingEvent[];
 }): BacktestResult {
   const {
     candles,
@@ -115,6 +121,7 @@ export function runHistoricalBacktest(input: {
     capital,
     minWarmupCandles = 240,
     maxHoldingCandles = 96,
+    fundingEvents = [],
   } = input;
 
   if (!Array.isArray(candles) || candles.length < minWarmupCandles + 2) {
@@ -138,7 +145,9 @@ export function runHistoricalBacktest(input: {
     }
   }
 
+  const orderedFunding = [...fundingEvents].filter(x => Number.isFinite(x.time) && Number.isFinite(x.rate) && (x.markPrice === undefined || (Number.isFinite(x.markPrice) && x.markPrice > 0))).sort((a, b) => a.time - b.time);
   const trades: BacktestTrade[] = [];
+  let fundingIndex = 0;
   let active: ManagedBacktestTrade | null = null;
   let evaluatedSignals = 0;
   let skippedSignals = 0;
@@ -172,12 +181,25 @@ export function runHistoricalBacktest(input: {
       exitPrice: trade.closePrice,
       closedAt: trade.closedAt,
       netPnl,
+      fundingPnl: trade.fundingPnl ?? 0,
       returnOnRisk: trade.riskAmount > 0 ? netPnl / trade.riskAmount : 0,
     });
   };
 
   for (let i = minWarmupCandles; i < ordered.length - 1; i++) {
     const candle = ordered[i];
+
+    // Funding timestamps align with candle opens; charge only positions already open at settlement.
+    while (fundingIndex < orderedFunding.length && orderedFunding[fundingIndex].time <= candle.time) {
+      const event = orderedFunding[fundingIndex++];
+      if (active && event.time > active.openedAt) {
+        const remaining = Number.isFinite(active.remainingQty) ? Math.max(0, active.remainingQty as number) : active.qty;
+        const mark = event.markPrice && event.markPrice > 0 ? event.markPrice : candle.open;
+        const cashflow = (active.side === "LONG" ? -1 : 1) * mark * remaining * event.rate;
+        active.fundingPnl += cashflow;
+        active.realizedPnl = (active.realizedPnl ?? 0) + cashflow;
+      }
+    }
 
     if (active) {
       active.barsHeld += 1;
@@ -265,6 +287,7 @@ export function runHistoricalBacktest(input: {
         setup: signal.setup,
         score: signal.score,
         barsHeld: 0,
+        fundingPnl: 0,
       };
     }
   }
@@ -295,6 +318,7 @@ export function runHistoricalBacktest(input: {
       status: "مفتوحة عند نهاية الاختبار",
       exitPrice: mark,
       netPnl: unrealized,
+      fundingPnl: active.fundingPnl,
       returnOnRisk: active.riskAmount > 0 ? unrealized / active.riskAmount : 0,
     });
   }
@@ -345,6 +369,7 @@ export function runHistoricalBacktest(input: {
     timeClosures: closed.filter(t => t.status === "انتهت مدة الاحتفاظ").length,
     failedBreakouts: closed.filter(t => t.setup === "breakout" && t.status === "ضرب الوقف SL ❌").length,
     feeRatePerSide: SIMULATED_FEE_RATE,
+    fundingNetPnl: trades.reduce((sum, trade) => sum + trade.fundingPnl, 0),
     trades,
   };
 }
