@@ -152,6 +152,9 @@ export function runHistoricalBacktest(input: {
   let evaluatedSignals = 0;
   let skippedSignals = 0;
   let sequence = 0;
+  let realizedEquity = 0;
+  let peakEquity = 0;
+  let maxDrawdown = 0;
 
   const pnlFor = (trade: ManagedBacktestTrade, exitPrice: number, quantity: number) => {
     const gross = (trade.side === "LONG" ? exitPrice - trade.entry : trade.entry - exitPrice) * quantity;
@@ -184,6 +187,7 @@ export function runHistoricalBacktest(input: {
       fundingPnl: trade.fundingPnl ?? 0,
       returnOnRisk: trade.riskAmount > 0 ? netPnl / trade.riskAmount : 0,
     });
+    realizedEquity += netPnl;
   };
 
   for (let i = minWarmupCandles; i < ordered.length; i++) {
@@ -290,6 +294,18 @@ export function runHistoricalBacktest(input: {
         fundingPnl: 0,
       };
     }
+
+    // Mark the portfolio to market only after the position's actual entry time.
+    // Include realized partial exits, funding, and the remaining floating PnL.
+    let markedEquity = realizedEquity;
+    if (active && active.openedAt <= candle.time) {
+      const remaining = Number.isFinite(active.remainingQty)
+        ? Math.max(0, active.remainingQty as number)
+        : active.qty;
+      markedEquity += (active.realizedPnl ?? 0) + pnlFor(active, candle.close, remaining);
+    }
+    peakEquity = Math.max(peakEquity, markedEquity);
+    maxDrawdown = Math.max(maxDrawdown, peakEquity - markedEquity);
   }
 
   const openAtEnd = active ? 1 : 0;
@@ -329,15 +345,9 @@ export function runHistoricalBacktest(input: {
   const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
   const grossLoss = Math.abs(losses.reduce((sum, t) => sum + t.netPnl, 0));
   const netPnl = trades.reduce((sum, t) => sum + t.netPnl, 0);
-  let equity = 0;
-  let peak = 0;
-  let maxDrawdown = 0;
   let lossStreak = 0;
   let maxConsecutiveLosses = 0;
   for (const trade of trades) {
-    equity += trade.netPnl;
-    peak = Math.max(peak, equity);
-    maxDrawdown = Math.max(maxDrawdown, peak - equity);
     if (trade.status !== "مفتوحة عند نهاية الاختبار") {
       lossStreak = trade.netPnl <= 0 ? lossStreak + 1 : 0;
       maxConsecutiveLosses = Math.max(maxConsecutiveLosses, lossStreak);
