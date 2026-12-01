@@ -6,12 +6,14 @@ on:
       - fix/shared-trade-engine-stage-1
     paths:
       - "next-app/lib/**"
+      - "next-app/scripts/**"
       - ".github/workflows/historical-engine-tests.yml"
   pull_request:
     branches:
       - main
     paths:
       - "next-app/lib/**"
+      - "next-app/scripts/**"
       - ".github/workflows/historical-engine-tests.yml"
 
 jobs:
