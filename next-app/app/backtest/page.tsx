@@ -85,6 +85,22 @@ export default function HistoricalBacktestPage() {
     }
   };
 
+  const sideStats = (side: "LONG" | "SHORT") => {
+    const rows = (result?.trades ?? []).filter(t => t.side === side && t.status !== "مفتوحة عند نهاية الاختبار");
+    const wins = rows.filter(t => t.netPnl > 0);
+    const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
+    const grossLoss = Math.abs(rows.filter(t => t.netPnl <= 0).reduce((sum, t) => sum + t.netPnl, 0));
+    const net = rows.reduce((sum, t) => sum + t.netPnl, 0);
+    return {
+      count: rows.length,
+      net,
+      winRate: rows.length ? wins.length / rows.length * 100 : null,
+      profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
+    };
+  };
+  const longStats = sideStats("LONG");
+  const shortStats = sideStats("SHORT");
+
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-5">
@@ -149,6 +165,23 @@ export default function HistoricalBacktestPage() {
                 <div key={label} className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                   <p className="text-xs text-slate-400">{label}</p>
                   <p className="mt-2 break-words text-lg font-bold tabular-nums">{value}</p>
+                </div>
+              ))}
+            </section>
+
+            <section className="grid gap-3 md:grid-cols-2">
+              {([
+                { side: "LONG", stats: longStats },
+                { side: "SHORT", stats: shortStats },
+              ] as const).map(({ side, stats }) => (
+                <div key={side} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                  <h2 className="font-bold">{side} · نتائج الصفقات المغلقة</h2>
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.count}</p></div>
+                    <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.net >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.net)}</p></div>
+                    <div><p className="text-xs text-slate-400">Win Rate</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.winRate)}</p></div>
+                    <div><p className="text-xs text-slate-400">Profit Factor</p><p className="mt-1 font-semibold tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</p></div>
+                  </div>
                 </div>
               ))}
             </section>
