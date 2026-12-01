@@ -100,7 +100,7 @@ async function main() {
         ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(3))
         : null;
       const median = ratios.length
-        ? Number((ratios[Math.floor((ratios.length - 1) / 2)] + ratios[Math.ceil((ratios.length - 1) / 2)]) / 2).toFixed(3)
+        ? Number(((ratios[Math.floor((ratios.length - 1) / 2)] + ratios[Math.ceil((ratios.length - 1) / 2)]) / 2).toFixed(3))
         : null;
       const planRejections = rows.filter(d => d.tradePlanValid === false);
       const reasons = new Map<string, number>();
