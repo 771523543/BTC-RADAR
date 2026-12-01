@@ -1,4 +1,5 @@
 export type TradeDirection = "LONG" | "SHORT";
+export const SIMULATED_FEE_RATE = 0.001;
 export type SharedTradeLevels = {
   valid: boolean;
   entry: number;
@@ -119,10 +120,9 @@ export function advanceManagedTrade<T extends ManagedTrade>(
   const hitStop = trade.side === "LONG" ? price <= trade.sl : price >= trade.sl;
   const hitTarget1 = !trade.tp1Hit && (trade.side === "LONG" ? price >= trade.tp1 : price <= trade.tp1);
   const hitTarget2 = trade.side === "LONG" ? price >= trade.tp2 : price <= trade.tp2;
-  const feeRate = 0.001;
   const pnlFor = (exitPrice: number, quantity: number) => {
     const gross = (trade.side === "LONG" ? exitPrice - trade.entry : trade.entry - exitPrice) * quantity;
-    const fees = (trade.entry + exitPrice) * quantity * feeRate;
+    const fees = (trade.entry + exitPrice) * quantity * SIMULATED_FEE_RATE;
     return gross - fees;
   };
 
@@ -185,9 +185,11 @@ export function calculatePositionSize(input: {
   }
   const distance = Math.abs(entry - stopLoss);
   if (distance <= 0) return invalid("مسافة وقف الخسارة تساوي صفراً.", riskBudget);
-  const quantity = Math.min(riskBudget / distance, capital / entry);
+  // Include estimated entry and stop-exit fees in the risk budget.
+  const riskPerUnit = distance + (entry + stopLoss) * SIMULATED_FEE_RATE;
+  const quantity = Math.min(riskBudget / riskPerUnit, capital / entry);
   const notional = quantity * entry;
-  const actualRisk = quantity * distance;
+  const actualRisk = quantity * riskPerUnit;
   if (![riskBudget, quantity, notional, actualRisk].every(Number.isFinite) ||
       quantity <= 0 || notional <= 0 || actualRisk <= 0) {
     return invalid("تعذر حساب حجم مركز صالح.", riskBudget);
