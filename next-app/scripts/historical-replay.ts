@@ -4,6 +4,7 @@ import { runInstantHistoricalBacktest } from "../lib/historical-strategy";
 import type { TrainedWeights } from "../lib/strategy-engine";
 import type { TradingMode } from "../lib/market";
 
+async function main() {
 const days = Number(process.env.BACKTEST_DAYS ?? 30);
 const capital = Number(process.env.BACKTEST_CAPITAL ?? 10_000);
 const mode = (process.env.BACKTEST_MODE ?? "balanced") as TradingMode;
@@ -92,3 +93,10 @@ const report = {
 };
 
 console.log(JSON.stringify(report, null, 2));
+
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
