@@ -106,9 +106,15 @@ export function rsi(values: number[], period = 14): number | null {
   return avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
 }
 export function atr(candles: Candle[], period = 14): number {
-  const recent = candles.slice(-period);
-  if (!recent.length) return 0;
-  return recent.reduce((sum, c, i) => { const prev = i ? recent[i - 1].close : c.open; return sum + Math.max(c.high - c.low, Math.abs(c.high - prev), Math.abs(c.low - prev)); }, 0) / recent.length;
+  if (candles.length <= period || period < 1) return 0;
+  const ranges = candles.slice(1).map((c, i) => {
+    const previousClose = candles[i].close;
+    return Math.max(c.high - c.low, Math.abs(c.high - previousClose), Math.abs(c.low - previousClose));
+  });
+  if (ranges.length < period) return 0;
+  let value = ranges.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+  for (let i = period; i < ranges.length; i++) value = (value * (period - 1) + ranges[i]) / period;
+  return value;
 }
 function frameLevels(candles: Candle[], frame: string, tolerance: number): Level[] {
   const c = candles
