@@ -41,9 +41,11 @@ export function buildSharedTradeLevels(input: {
 
   const invalidationLevel = direction === "LONG" ? support : resistance;
   const opposingLevel = direction === "LONG" ? resistance : support;
+  // Only use an invalidation level when it is on the correct side of entry.
   const levelDistance = invalidationLevel !== null && Number.isFinite(invalidationLevel)
-    ? Math.abs(entry - invalidationLevel) : 0;
-  const riskDistance = Math.max(levelDistance + atr * 0.25, atr * 1.2);
+    ? (direction === "LONG" ? entry - invalidationLevel : invalidationLevel - entry)
+    : 0;
+  const riskDistance = Math.max(levelDistance > 0 ? levelDistance + atr * 0.25 : 0, atr * 1.2);
   if (!Number.isFinite(riskDistance) || riskDistance <= 0) return invalid("تعذر حساب مسافة وقف الخسارة.");
 
   const stopLoss = direction === "LONG" ? entry - riskDistance : entry + riskDistance;
@@ -60,7 +62,7 @@ export function buildSharedTradeLevels(input: {
   // Check the reward actually assigned to TP2 after leaving clearance before
   // the opposing zone, not the raw distance to that zone.
   const minimumTargetDistance = riskDistance * Math.max(minRewardRisk, target1R);
-  if (target2Distance < minimumTargetDistance || target1Distance <= 0) {
+  if (target2Distance <= target1Distance || target2Distance < minimumTargetDistance || target1Distance <= 0) {
     return invalid("المساحة الصافية حتى قبل المستوى المقابل لا تحقق الحد الأدنى للعائد إلى المخاطرة (" + Math.max(minRewardRisk, target1R).toFixed(1) + "R).");
   }
 
