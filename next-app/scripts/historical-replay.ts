@@ -121,6 +121,11 @@ async function main() {
         averageAvailableRewardAtr: average(rows.filter(d => d.atr > 0 && d.candidateAvailableReward !== null).map(d => (d.candidateAvailableReward as number) / d.atr)),
         averageCandidateRewardRisk: average(rows.map(d => d.candidateRewardRiskRatio)),
         candidatesBelowMinimumRewardRisk: rows.filter(d => d.candidateRewardRiskRatio > 0 && d.candidateRewardRiskRatio < 1.5).length,
+        strongerOpposingPlansEvaluated: rows.filter(d => d.strongerOpposingPlanValid !== null).length,
+        strongerOpposingPlansValid: rows.filter(d => d.strongerOpposingPlanValid === true).length,
+        averageStrongerOpposingRewardRisk: average(rows.map(d => d.strongerOpposingRewardRiskRatio ?? NaN).filter(Number.isFinite)),
+        nearestSupportScoreAverage: average(rows.map(d => d.supportLevelScore ?? NaN).filter(Number.isFinite)),
+        nearestResistanceScoreAverage: average(rows.map(d => d.resistanceLevelScore ?? NaN).filter(Number.isFinite)),
         planRejectionReasons: [...reasons.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
       };
     };
