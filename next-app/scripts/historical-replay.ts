@@ -29,6 +29,15 @@ async function main() {
 
   console.log("Loading the downloaded official Binance USDⓈ-M Futures archive dataset...");
   const dataset = JSON.parse(await readFile(new URL("../historical-dataset.json", import.meta.url), "utf8")) as HistoricalDataset;
+  const fundingFixtureText = await readFile(new URL("./data/funding-2026-11.json", import.meta.url), "utf8").catch(() => "[]");
+  const fundingFixture = JSON.parse(fundingFixtureText) as HistoricalDataset["funding"];
+  const inRangeFixture = fundingFixture.filter(event => event.time >= dataset.startTime && event.time < dataset.endTime);
+  const fundingByTime = new Map([...dataset.funding, ...inRangeFixture].map(event => [event.time, event]));
+  const funding = [...fundingByTime.values()].sort((a, b) => a.time - b.time);
+  const warnings = dataset.warnings.filter(warning => !warning.startsWith("No funding events were available"));
+  warnings.push(funding.length
+    ? "Funding history merged from Binance archive and the dated Binance USD-M REST snapshot."
+    : "Funding history unavailable for this window; funding PnL is zero.");
   console.log("Running production Instant engine walk-forward replays...");
 
   const sideSummary = (trades: BacktestTrade[], side: "LONG" | "SHORT") => {
@@ -49,9 +58,9 @@ async function main() {
   const runs = modes.map(mode => {
     const replay = runInstantHistoricalBacktest({
       marketCandles: dataset.marketCandles,
-      funding: dataset.funding,
+      funding,
       openInterest: dataset.openInterest,
-      oiMode: "none",
+      oiMode: dataset.openInterest.length ? "5m" : "none",
       weights,
       mode,
       frame: "15m",
@@ -117,7 +126,7 @@ async function main() {
       candles15m: dataset.marketCandles["15m"].length,
       candles1h: dataset.marketCandles["1h"].length,
       candles4hIncludingWarmup: dataset.marketCandles["4h"].length,
-      fundingEvents: dataset.funding.length,
+      fundingEvents: funding.length,
       openInterestSamples: dataset.openInterest.length,
     },
     model: {
@@ -125,7 +134,7 @@ async function main() {
       timeframe: weights.timeframe,
       weightFeatures: Object.keys(weights.weights).length,
     },
-    warnings: dataset.warnings,
+    warnings,
     runs,
     note: "Historical simulation only. No live orders. Open positions are marked to market and excluded from closed-trade win rate and profit factor.",
   };
