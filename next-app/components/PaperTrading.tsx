@@ -48,6 +48,7 @@ export default function PaperTradingPage(){
  },[price,autoTrades]);
  const isAutoOpen=(t:AutoPaperTrade)=>t.status==="مفتوحة"||t.status==="حقق TP1 جزئياً";
  const autoFloating=(t:AutoPaperTrade)=>{
+  if(!price||price<=0)return 0;
   const qty=t.remainingQty??t.qty;
   const gross=(t.side==="LONG"?(price-t.entry):(t.entry-price))*qty;
   return gross-(t.entry+price)*qty*FEE;
@@ -70,7 +71,7 @@ export default function PaperTradingPage(){
    <article className="panel paper-stat"><span className="muted">صافي الربح/الخسارة المحقق</span><strong className={account.realized>=0?"positive":"negative"}>{account.realized>=0?"+":""}{money(account.realized)}</strong></article>
   </section>
   <section className="panel paper-history"><div className="section-head"><div><h3>صفقات المحرك التلقائية · BTC RADAR</h3><p className="muted">تُفتح آلياً من الإشارات الصالحة · لا تحتاج ضغط زر · تجريبي فقط</p></div><span className="paper-demo-tag">{autoTrades.filter(isAutoOpen).length} مفتوحة</span></div>
-   <div className="paper-estimate"><span>ربح/خسارة مغلق<b>{money(autoRealized)} USDT</b></span><span>ربح/خسارة عائم<b>{money(autoUnrealized)} USDT</b></span><span>عدد الصفقات<b>{autoTrades.length}</b></span></div>
+   <div className="paper-estimate"><span>ربح/خسارة محقق<b>{money(autoRealized)} USDT</b></span><span>ربح/خسارة عائم<b>{money(autoUnrealized)} USDT</b></span><span>عدد الصفقات<b>{autoTrades.length}</b></span></div>
    {autoTrades.length?<div className="paper-table-wrap"><table className="paper-table"><thead><tr><th>الإشارة</th><th>الدخول / SL</th><th>TP1 / TP2</th><th>الحجم BTC</th><th>الفوليوم</th><th>النتيجة</th></tr></thead><tbody>{autoTrades.map(t=><tr key={t.id}><td><b className={t.side==="LONG"?"positive":"negative"}>{t.side} · {t.frame}</b><div className="muted">{new Date(t.openedAt).toLocaleString("ar")}</div></td><td>{money(t.entry)} / {money(t.sl)}</td><td>{money(t.tp1)} / {money(t.tp2)}</td><td>{money(t.qty,6)}</td><td>{money(t.snapshot?.volumeRatio??0,2)}×</td><td><b className={isAutoOpen(t)?"":(t.pnl??0)>=0?"positive":"negative"}>{t.status}</b><div>{isAutoOpen(t)?money((t.realizedPnl??0)+autoFloating(t)):money(t.pnl??0)} USDT</div></td></tr>)}</tbody></table></div>:<div className="paper-empty">بانتظار أول إشارة مؤهلة من محرك BTC RADAR. لا تُفتح صفقة عند NO TRADE.</div>}
    {autoTrades.length>0&&<p className="paper-disclaimer">تُحفظ لقطة الفوليوم والاتجاهات والدعم والمقاومة والتمويل والفائدة المفتوحة وسبب الإشارة في سجل الإشارات بصفحة المساعد لتحليل الصفقات الخاسرة. صفقات المحرك منفصلة عن أوامر الشراء والبيع اليدوية.</p>}
   </section>
