@@ -116,8 +116,14 @@ export async function binance<T>(market: Market, path: string): Promise<T> {
   for (const host of hosts(market)) {
     try {
       const response = await fetch(host + path, { cache: "no-store" });
-      if (!response.ok) throw new Error(host + " HTTP " + response.status);
-      return await response.json() as T;
+      const body = await response.text();
+      if (!response.ok) throw new Error(host + " HTTP " + response.status + (body ? " · " + body.slice(0, 180) : ""));
+      if (!body.trim()) throw new Error(host + " returned an empty body for " + path);
+      try {
+        return JSON.parse(body) as T;
+      } catch {
+        throw new Error(host + " returned invalid JSON for " + path + " · " + body.slice(0, 180));
+      }
     } catch (error) { last = error; }
   }
   throw last instanceof Error ? last : new Error("تعذر الاتصال بواجهات Binance");
