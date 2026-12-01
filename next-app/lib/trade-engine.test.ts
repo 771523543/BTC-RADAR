@@ -31,6 +31,12 @@ test("rejects insufficient opposing-level room symmetrically", () => {
 
   assert.equal(long.valid, false);
   assert.equal(short.valid, false);
+  assert.equal(long.riskDistance, 22.5);
+  assert.equal(short.riskDistance, 22.5);
+  assert.equal(long.availableReward, 15);
+  assert.equal(short.availableReward, 15);
+  assert.equal(long.rewardRiskRatio, 14.25 / 22.5);
+  assert.equal(short.rewardRiskRatio, 14.25 / 22.5);
   assert.match(long.reason, /1\.5R/);
   assert.match(short.reason, /1\.5R/);
 });
