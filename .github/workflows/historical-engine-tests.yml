@@ -1,0 +1,70 @@
+name: Historical engine regression tests
+
+on:
+  push:
+    branches:
+      - fix/shared-trade-engine-stage-1
+    paths:
+      - "next-app/lib/**"
+      - "next-app/scripts/**"
+      - ".github/workflows/historical-engine-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "next-app/lib/**"
+      - "next-app/scripts/**"
+      - ".github/workflows/historical-engine-tests.yml"
+
+jobs:
+  historical-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: next-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run historical engine regression tests
+        run: npx --yes tsx --test lib/backtest.test.ts lib/trade-engine.test.ts
+      - name: Download official Binance USD-M Futures daily archives
+        env:
+          BACKTEST_DAYS: "30"
+        run: python3 scripts/download-binance-archive.py
+      - name: Run 30-day BTCUSDT historical replay with trained weights
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_CAPITAL: "10000"
+          BACKTEST_MODE: balanced
+          BACKTEST_COMPARE_MODES: "true"
+        run: npx --yes tsx scripts/historical-replay.ts
+      - name: Download prior 30-day out-of-sample window
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_END_DATE: "2026-11-01"
+        run: python3 scripts/download-binance-archive.py
+      - name: Replay prior 30-day window across all trading modes
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_CAPITAL: "10000"
+          BACKTEST_MODE: balanced
+          BACKTEST_COMPARE_MODES: "true"
+        run: npx --yes tsx scripts/historical-replay.ts
+      - name: Download earlier 30-day out-of-sample window
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_END_DATE: "2026-10-02"
+        run: python3 scripts/download-binance-archive.py
+      - name: Replay earlier 30-day window across all trading modes
+        env:
+          BACKTEST_DAYS: "30"
+          BACKTEST_CAPITAL: "10000"
+          BACKTEST_MODE: balanced
+          BACKTEST_COMPARE_MODES: "true"
+        run: npx --yes tsx scripts/historical-replay.ts

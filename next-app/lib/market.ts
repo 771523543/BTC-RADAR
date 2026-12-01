@@ -9,6 +9,103 @@ export type Market = "spot" | "futures";
 export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 export type Candle = { time: number; closeTime: number; open: number; high: number; low: number; close: number; volume: number };
 export type Level = { price: number; side: "support" | "resistance"; touches: number; timeframes: string[]; strength: string; flipped: boolean; score: number };
+export type FuturesMarketSnapshot = {
+  symbol: "BTCUSDT";
+  price: number;
+  markPrice: number;
+  fundingRate: number;
+  openInterest: number | null;
+  fetchedAt: number;
+  candles: Record<string, Candle[]>;
+};
+
+/**
+ * Canonical REST snapshot for every BTC RADAR surface.
+ * All consumers use the same Binance Futures endpoints, parsing and timestamp.
+ */
+const snapshotCache = new Map<string, { value: FuturesMarketSnapshot; storedAt: number }>();
+const snapshotInFlight = new Map<string, Promise<FuturesMarketSnapshot>>();
+const SHARED_INTERVALS: Interval[] = ["5m", "15m", "1h", "4h"];
+
+/**
+ * Reuse the same short-lived market snapshot across dashboard components.
+ * The standard BTC RADAR timeframes and 240 closed-candle history are always
+ * present, even when a small consumer (e.g. Paper Trading) asks for one frame.
+ */
+export async function fetchFuturesSnapshot(
+  intervals: Interval[],
+  limit = 240,
+): Promise<FuturesMarketSnapshot> {
+  if (!Array.isArray(intervals) || !intervals.length || !Number.isInteger(limit) || limit < 1 || limit > 1500) {
+    throw new Error("إعدادات جلب بيانات السوق غير صالحة.");
+  }
+  const normalizedIntervals = [...new Set([...SHARED_INTERVALS, ...intervals])].sort();
+  const normalizedLimit = Math.max(240, limit);
+  const key = normalizedIntervals.join(",") + ":" + normalizedLimit;
+  const now = Date.now();
+  const cached = snapshotCache.get(key);
+  if (cached && now - cached.storedAt < 8000) return cached.value;
+  const pending = snapshotInFlight.get(key);
+  if (pending) return pending;
+
+  const request = fetchFuturesSnapshotUncached(normalizedIntervals, normalizedLimit)
+    .then(value => {
+      snapshotCache.set(key, { value, storedAt: Date.now() });
+      // Keep this cache deliberately small and short-lived.
+      for (const [cacheKey, item] of snapshotCache) {
+        if (Date.now() - item.storedAt > 30000 || cacheKey !== key) snapshotCache.delete(cacheKey);
+      }
+      return value;
+    })
+    .finally(() => snapshotInFlight.delete(key));
+  snapshotInFlight.set(key, request);
+  return request;
+}
+
+async function fetchFuturesSnapshotUncached(
+  intervals: Interval[],
+  limit: number,
+): Promise<FuturesMarketSnapshot> {
+  const uniqueIntervals = [...new Set(intervals)];
+  if (!uniqueIntervals.length || !Number.isInteger(limit) || limit < 1 || limit > 1500) {
+    throw new Error("إعدادات جلب بيانات السوق غير صالحة.");
+  }
+  const [ticker, premium, interest, ...rows] = await Promise.all([
+    binance<{ price: string }>("futures", "/fapi/v1/ticker/price?symbol=BTCUSDT"),
+    binance<{ markPrice: string; lastFundingRate: string }>("futures", "/fapi/v1/premiumIndex?symbol=BTCUSDT"),
+    binance<{ openInterest: string }>("futures", "/fapi/v1/openInterest?symbol=BTCUSDT"),
+    ...uniqueIntervals.map(interval =>
+      binance<unknown[][]>("futures", "/fapi/v1/klines?symbol=BTCUSDT&interval=" + interval + "&limit=" + limit)
+    ),
+  ]);
+  const price = Number(ticker.price);
+  const markPrice = Number(premium.markPrice);
+  const fundingRate = Number(premium.lastFundingRate);
+  const parsed = rows.map(parseCandles);
+  if (![price, markPrice, fundingRate].every(Number.isFinite) || price <= 0 || markPrice <= 0) {
+    throw new Error("وصلت بيانات سعر غير صالحة من Binance Futures.");
+  }
+  const candles: Record<string, Candle[]> = {};
+  uniqueIntervals.forEach((interval, index) => {
+    const valid = parsed[index].filter(c =>
+      [c.time, c.closeTime, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
+      c.open > 0 && c.high >= c.low && c.volume >= 0
+    );
+    if (!valid.length) throw new Error("لا توجد شموع صالحة للفريم " + interval + ".");
+    candles[interval] = valid;
+  });
+  const rawOi = Number(interest.openInterest);
+  return {
+    symbol: "BTCUSDT",
+    price,
+    markPrice,
+    fundingRate,
+    openInterest: Number.isFinite(rawOi) && rawOi > 0 ? rawOi : null,
+    fetchedAt: Date.now(),
+    candles,
+  };
+}
+
 
 const hosts = (market: Market) => market === "futures"
   ? ["https://fapi.binance.com", "https://fapi1.binance.com", "https://fapi2.binance.com", "https://fapi3.binance.com"]
@@ -17,11 +114,22 @@ const hosts = (market: Market) => market === "futures"
 export async function binance<T>(market: Market, path: string): Promise<T> {
   let last: unknown;
   for (const host of hosts(market)) {
-    try {
-      const response = await fetch(host + path, { cache: "no-store" });
-      if (!response.ok) throw new Error(host + " HTTP " + response.status);
-      return await response.json() as T;
-    } catch (error) { last = error; }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch(host + path, { cache: "no-store" });
+        const body = await response.text();
+        if (!response.ok) throw new Error(host + " HTTP " + response.status + (body ? " · " + body.slice(0, 180) : ""));
+        if (!body.trim()) throw new Error(host + " returned an empty body for " + path);
+        try {
+          return JSON.parse(body) as T;
+        } catch {
+          throw new Error(host + " returned invalid JSON for " + path + " · " + body.slice(0, 180));
+        }
+      } catch (error) {
+        last = error;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
   }
   throw last instanceof Error ? last : new Error("تعذر الاتصال بواجهات Binance");
 }
@@ -48,13 +156,19 @@ export function rsi(values: number[], period = 14): number | null {
   return avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
 }
 export function atr(candles: Candle[], period = 14): number {
-  const recent = candles.slice(-period);
-  if (!recent.length) return 0;
-  return recent.reduce((sum, c, i) => { const prev = i ? recent[i - 1].close : c.open; return sum + Math.max(c.high - c.low, Math.abs(c.high - prev), Math.abs(c.low - prev)); }, 0) / recent.length;
+  if (candles.length <= period || period < 1) return 0;
+  const ranges = candles.slice(1).map((c, i) => {
+    const previousClose = candles[i].close;
+    return Math.max(c.high - c.low, Math.abs(c.high - previousClose), Math.abs(c.low - previousClose));
+  });
+  if (ranges.length < period) return 0;
+  let value = ranges.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+  for (let i = period; i < ranges.length; i++) value = (value * (period - 1) + ranges[i]) / period;
+  return value;
 }
-function frameLevels(candles: Candle[], frame: string, tolerance: number): Level[] {
+function frameLevels(candles: Candle[], frame: string, tolerance: number, asOfTime = Date.now()): Level[] {
   const c = candles
-    .filter(x => Number.isFinite(x.open) && Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.close) && x.closeTime < Date.now())
+    .filter(x => Number.isFinite(x.open) && Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.close) && x.closeTime < asOfTime)
     .slice(-240);
   if (c.length < 25) return [];
 
@@ -129,8 +243,8 @@ function frameLevels(candles: Candle[], frame: string, tolerance: number): Level
   }
   return result;
 }
-export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: Candle[], price: number) {
-  const closed = (items: Candle[]) => items.filter(x => x.closeTime < Date.now()).slice(-240);
+export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: Candle[], price: number, asOfTime = Date.now()) {
+  const closed = (items: Candle[]) => items.filter(x => x.closeTime < asOfTime).slice(-240);
   const baseAtr = atr(closed(m15));
   // Use a separate volatility tolerance for each timeframe, then require a
   // tighter price match before calling pivots the same shared level.
@@ -140,10 +254,10 @@ export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: C
   const t1h = toleranceFor(h1, 0.00022);
   const t4h = toleranceFor(h4, 0.0003);
   const all = [
-    ...frameLevels(m5, "5m", t5),
-    ...frameLevels(m15, "15m", t15),
-    ...frameLevels(h1, "1h", t1h),
-    ...frameLevels(h4, "4h", t4h),
+    ...frameLevels(m5, "5m", t5, asOfTime),
+    ...frameLevels(m15, "15m", t15, asOfTime),
+    ...frameLevels(h1, "1h", t1h, asOfTime),
+    ...frameLevels(h4, "4h", t4h, asOfTime),
   ].sort((a, b) => a.price - b.price);
 
   // Confluence is counted only when independently detected candle pivots

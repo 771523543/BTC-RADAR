@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {binance,calculateLevels,ema,parseCandles,rsi,type Candle} from "@/lib/market";
+import {calculateLevels,ema,fetchFuturesSnapshot,rsi,subscribeBinanceLive,type Candle} from "@/lib/market";
 
 type Frame="15m"|"1h"|"4h";
 type Pattern={name:string;kind:"bull"|"bear"|"neutral";description:string;score:number};
@@ -28,21 +28,21 @@ export default function CandleAnalysis(){
  const [price,setPrice]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  useEffect(()=>{
   let active=true;
+  const unsubscribe=subscribeBinanceLive(update=>{
+   if(active&&update.price&&Number.isFinite(update.price))setPrice(update.price);
+  });
   const load=async()=>{
    try{
-    const [ticker,a,b,c,d]=await Promise.all([
-     binance<{price:string}>("futures","/fapi/v1/ticker/price?symbol=BTCUSDT"),
-     ...["5m","15m","1h","4h"].map(v=>binance<unknown[][]>("futures",`/fapi/v1/klines?symbol=BTCUSDT&interval=${v}&limit=180`))
-    ]);
+    const snapshot=await fetchFuturesSnapshot(["5m","15m","1h","4h"],240);
     if(!active)return;
-    const parsed={m5:parseCandles(a),m15:parseCandles(b),h1:parseCandles(c),h4:parseCandles(d)};
-    setFrames(parsed);setPrice(Number(ticker.price));
+    const parsed={m5:snapshot.candles["5m"],m15:snapshot.candles["15m"],h1:snapshot.candles["1h"],h4:snapshot.candles["4h"]};
+    setFrames(parsed);setPrice(snapshot.price);
     const chosen=frame==="15m"?parsed.m15:frame==="1h"?parsed.h1:parsed.h4;
     setCandles(chosen.filter(v=>v.closeTime<Date.now()));setError("");setLoading(false);
    }catch{if(active){setError("تعذر تحميل بيانات الشموع من Binance Futures.");setLoading(false);}}
   };
   setLoading(true);void load();const timer=setInterval(load,15000);
-  return()=>{active=false;clearInterval(timer);};
+  return()=>{active=false;unsubscribe();clearInterval(timer);};
  },[frame]);
  const result=useMemo(()=>{
   if(!candles.length||!frames||!price)return null;
