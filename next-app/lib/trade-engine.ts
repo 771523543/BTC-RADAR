@@ -78,3 +78,78 @@ export function buildSharedTradeLevels(input: {
     reason: "الخطة اجتازت فحص المسافة إلى المستوى المقابل."
   };
 }
+
+export type ManagedTrade = {
+  side: TradeDirection;
+  entry: number;
+  sl: number;
+  tp1: number;
+  tp2: number;
+  qty: number;
+  status: string;
+  remainingQty?: number;
+  tp1Hit?: boolean;
+  realizedPnl?: number;
+  closePrice?: number;
+  pnl?: number;
+  closedAt?: number;
+};
+
+/**
+ * One lifecycle for Instant and Paper Trading.
+ * TP1 closes half; the remainder continues to TP2 or the stop.
+ * Entry and exit fees are deducted at the same simulated 0.10% rate.
+ * If a price update jumps across stop and target together, stop wins.
+ */
+export function advanceManagedTrade<T extends ManagedTrade>(
+  trade: T,
+  price: number,
+  now = Date.now(),
+): T {
+  const active = trade.status === "مفتوحة" || trade.status === "حقق TP1 جزئياً";
+  if (!active || !Number.isFinite(price) || price <= 0 || !Number.isFinite(trade.qty) || trade.qty <= 0) return trade;
+
+  const remaining = Number.isFinite(trade.remainingQty)
+    ? Math.max(0, trade.remainingQty as number)
+    : trade.qty;
+  const realized = Number.isFinite(trade.realizedPnl) ? trade.realizedPnl as number : 0;
+  if (remaining <= 1e-12) return trade;
+
+  const hitStop = trade.side === "LONG" ? price <= trade.sl : price >= trade.sl;
+  const hitTarget1 = !trade.tp1Hit && (trade.side === "LONG" ? price >= trade.tp1 : price <= trade.tp1);
+  const hitTarget2 = trade.side === "LONG" ? price >= trade.tp2 : price <= trade.tp2;
+  const feeRate = 0.001;
+  const pnlFor = (exitPrice: number, quantity: number) => {
+    const gross = (trade.side === "LONG" ? exitPrice - trade.entry : trade.entry - exitPrice) * quantity;
+    const fees = (trade.entry + exitPrice) * quantity * feeRate;
+    return gross - fees;
+  };
+
+  // Conservative ordering when the feed jumps over both stop and target.
+  if (hitStop) {
+    const pnl = realized + pnlFor(trade.sl, remaining);
+    return { ...trade, remainingQty: 0, realizedPnl: pnl, status: "ضرب الوقف SL ❌", closePrice: trade.sl, pnl, closedAt: now };
+  }
+
+  let next = trade;
+  let currentRemaining = remaining;
+  let currentRealized = realized;
+  if (hitTarget1) {
+    const closeQty = Math.min(currentRemaining, trade.qty * 0.5);
+    currentRealized += pnlFor(trade.tp1, closeQty);
+    currentRemaining = Math.max(0, currentRemaining - closeQty);
+    next = {
+      ...trade,
+      tp1Hit: true,
+      remainingQty: currentRemaining,
+      realizedPnl: currentRealized,
+      status: "حقق TP1 جزئياً",
+    };
+  }
+
+  if (hitTarget2 && currentRemaining > 1e-12) {
+    const pnl = currentRealized + pnlFor(trade.tp2, currentRemaining);
+    return { ...next, remainingQty: 0, realizedPnl: pnl, status: "حقق TP2 كاملاً", closePrice: trade.tp2, pnl, closedAt: now };
+  }
+  return next;
+}
