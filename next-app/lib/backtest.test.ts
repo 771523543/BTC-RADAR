@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
+import { resolveLevelEvidence } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -169,4 +170,71 @@ test("charges historical funding only after the position has opened", () => {
   });
   assert.equal(result.fundingNetPnl, result.trades[0].fundingPnl);
   assert.ok(result.fundingNetPnl < 0);
+});
+
+test("blocks resistance rejection and resistance sweep evidence below support", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: true,
+    priceAboveResistance: false,
+    nearSupport: false,
+    nearResistance: true,
+    supportBounce: false,
+    resistanceRejection: true,
+    supportSweep: false,
+    resistanceSweep: true,
+  });
+  assert.equal(evidence.support, false);
+  assert.equal(evidence.resistance, false);
+  assert.equal(evidence.resistanceSweep, false);
+});
+
+test("allows only a support sweep as directional level evidence below support", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: true,
+    priceAboveResistance: false,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: true,
+    resistanceRejection: true,
+    supportSweep: true,
+    resistanceSweep: true,
+  });
+  assert.equal(evidence.support, true);
+  assert.equal(evidence.resistance, false);
+  assert.equal(evidence.supportSweep, true);
+  assert.equal(evidence.resistanceSweep, false);
+});
+
+test("blocks support-side evidence above resistance except a resistance sweep", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: false,
+    priceAboveResistance: true,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: true,
+    resistanceRejection: true,
+    supportSweep: true,
+    resistanceSweep: true,
+  });
+  assert.equal(evidence.support, false);
+  assert.equal(evidence.resistance, true);
+  assert.equal(evidence.supportSweep, false);
+  assert.equal(evidence.resistanceSweep, true);
+});
+
+test("keeps normal support and resistance evidence inside the range", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: false,
+    priceAboveResistance: false,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: true,
+    resistanceRejection: true,
+    supportSweep: true,
+    resistanceSweep: true,
+  });
+  assert.equal(evidence.support, true);
+  assert.equal(evidence.resistance, true);
+  assert.equal(evidence.supportSweep, true);
+  assert.equal(evidence.resistanceSweep, true);
 });
