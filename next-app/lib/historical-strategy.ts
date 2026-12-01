@@ -26,6 +26,15 @@ export type HistoricalDecisionDiagnostic = {
   overallTrend: string;
   lowLiquidity: boolean;
   chop: boolean;
+  candidateSide: "LONG" | "SHORT";
+  atr: number;
+  rangeWidth: number;
+  rangeSqueeze: boolean;
+  emaDistanceAtr: number;
+  support: number | null;
+  resistance: number | null;
+  tradePlanValid: boolean | null;
+  tradePlanReason: string | null;
 };
 
 export type InstantHistoricalInput = {
@@ -124,10 +133,23 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     }
     const blockedByScoreOverride = plan.evaluation.decision !== "NO TRADE" &&
       scoreFloor !== undefined && Math.max(plan.longScore, plan.shortScore) < scoreFloor;
-    const historicalDecision = blockedByScoreOverride ? "NO TRADE" : plan.evaluation.decision;
-    const historicalReason = blockedByScoreOverride
+    const proposedDecision = blockedByScoreOverride ? "NO TRADE" : plan.evaluation.decision;
+    const proposedReason = blockedByScoreOverride
       ? "NO TRADE — الدرجة أقل من العتبة الاختبارية الإضافية " + scoreFloor + "/100."
       : plan.reason;
+    const candidateSide = plan.longScore > plan.shortScore ? "LONG" : "SHORT";
+    const levels = proposedDecision === "NO TRADE" ? null : buildSharedTradeLevels({
+      direction: proposedDecision,
+      entry: executionPrice,
+      atr: plan.atr,
+      support: plan.support,
+      resistance: plan.resistance,
+    });
+    const invalidTradePlan = proposedDecision !== "NO TRADE" && !levels?.valid;
+    const historicalDecision = invalidTradePlan ? "NO TRADE" : proposedDecision;
+    const historicalReason = invalidTradePlan
+      ? "NO TRADE — " + (levels?.reason ?? "تعذر تكوين خطة تداول صالحة.")
+      : proposedReason;
     input.onDecision?.({
       time: last.closeTime,
       decision: historicalDecision,
@@ -148,18 +170,19 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       overallTrend: plan.overallTrend,
       lowLiquidity: plan.lowLiquidity,
       chop: plan.chop,
-    });
-    if (historicalDecision === "NO TRADE") return null;
-
-    const direction = historicalDecision;
-    const levels = buildSharedTradeLevels({
-      direction,
-      entry: executionPrice,
+      candidateSide,
       atr: plan.atr,
+      rangeWidth: plan.rangeWidth,
+      rangeSqueeze: plan.rangeSqueeze,
+      emaDistanceAtr: plan.emaDistanceAtr,
       support: plan.support,
       resistance: plan.resistance,
+      tradePlanValid: proposedDecision === "NO TRADE" ? null : Boolean(levels?.valid),
+      tradePlanReason: proposedDecision === "NO TRADE" ? null : levels?.reason ?? "تعذر تكوين خطة تداول صالحة.",
     });
-    if (!levels.valid) return null;
+    if (historicalDecision === "NO TRADE" || !levels?.valid) return null;
+
+    const direction = historicalDecision;
     const signal: BacktestSignal = {
       side: direction,
       stopLoss: levels.stopLoss,
