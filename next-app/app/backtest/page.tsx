@@ -102,51 +102,51 @@ export default function HistoricalBacktestPage() {
   const shortStats = sideStats("SHORT");
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <header className="space-y-2">
-          <p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">BTC RADAR · QUANT VALIDATION</p>
-          <h1 className="text-2xl font-bold sm:text-3xl">الاختبار التاريخي لمحرك LONG / SHORT</h1>
-          <p className="max-w-3xl text-sm leading-7 text-slate-400">
+    <main className="backtest-page min-h-screen">
+      <div className="shell backtest-shell">
+        <header className="hero backtest-hero">
+          <p className="eyebrow">BTC RADAR · QUANT VALIDATION</p>
+          <h1>الاختبار التاريخي لمحرك LONG / SHORT</h1>
+          <p className="backtest-intro">
             يعيد تشغيل محرك Instant نفسه على شموع BTCUSDT Futures المغلقة، مع دخول الشمعة التالية ورسوم المحاكاة وإدارة TP1 / TP2 / SL المشتركة.
           </p>
         </header>
 
-        <section className="grid gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="space-y-2 text-sm text-slate-300">
+        <section className="panel backtest-controls">
+          <label className="backtest-field">
             الفترة التاريخية
-            <select value={days} onChange={e => setDays(Number(e.target.value))} disabled={loading} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white">
+            <select value={days} onChange={e => setDays(Number(e.target.value))} disabled={loading} className="backtest-input">
               <option value={10}>10 أيام</option>
               <option value={14}>14 يوماً</option>
               <option value={30}>30 يوماً</option>
             </select>
           </label>
-          <label className="space-y-2 text-sm text-slate-300">
+          <label className="backtest-field">
             نمط المحرك
-            <select value={mode} onChange={e => setMode(e.target.value as TradingMode)} disabled={loading} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white">
+            <select value={mode} onChange={e => setMode(e.target.value as TradingMode)} disabled={loading} className="backtest-input">
               <option value="conservative">حذر</option>
               <option value="balanced">متوازن</option>
               <option value="scalper">مضارب</option>
             </select>
           </label>
-          <label className="space-y-2 text-sm text-slate-300">
+          <label className="backtest-field">
             رأس المال USDT
-            <input value={capital} onChange={e => setCapital(e.target.value)} inputMode="decimal" disabled={loading} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white" />
+            <input value={capital} onChange={e => setCapital(e.target.value)} inputMode="decimal" disabled={loading} className="backtest-input" />
           </label>
-          <label className="space-y-2 text-sm text-slate-300">
+          <label className="backtest-field">
             Open Interest
-            <select value={oiMode} onChange={e => setOiMode(e.target.value as HistoricalOiMode)} disabled={loading} className="w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-white">
+            <select value={oiMode} onChange={e => setOiMode(e.target.value as HistoricalOiMode)} disabled={loading} className="backtest-input">
               <option value="none">بدون OI</option>
               <option value="4h-proxy">إضافة OI التاريخي 4H (تقريبي)</option>
             </select>
           </label>
-          <div className="flex items-end lg:col-span-4">
-            <button onClick={run} disabled={loading} className="w-full rounded-xl bg-cyan-300 px-5 py-3 font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-wait disabled:opacity-60">
+          <div className="backtest-run-wrap">
+            <button onClick={run} disabled={loading} className="backtest-run-button">
               {loading ? "جارٍ الاختبار..." : "تشغيل الاختبار التاريخي"}
             </button>
           </div>
-          {stage && <p className="text-sm text-cyan-200 lg:col-span-4">{stage}</p>}
-          {error && <p role="alert" className="text-sm text-rose-300 lg:col-span-4">{error}</p>}
+          {stage && <p className="backtest-stage">{stage}</p>}
+          {error && <p role="alert" className="backtest-error">{error}</p>}
         </section>
 
         {result && (
@@ -162,7 +162,7 @@ export default function HistoricalBacktestPage() {
                 ["متوسط R", result.averageR === null ? "—" : fmt(result.averageR, 2) + "R"],
                 ["أقصى خسائر متتالية", String(result.maxConsecutiveLosses)],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                <div key={label} className="metric backtest-stat">
                   <p className="text-xs text-slate-400">{label}</p>
                   <p className="mt-2 break-words text-lg font-bold tabular-nums">{value}</p>
                 </div>
@@ -174,7 +174,7 @@ export default function HistoricalBacktestPage() {
                 { side: "LONG", stats: longStats },
                 { side: "SHORT", stats: shortStats },
               ] as const).map(({ side, stats }) => (
-                <div key={side} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                <div key={side} className="panel backtest-side">
                   <h2 className="font-bold">{side} · نتائج الصفقات المغلقة</h2>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
                     <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.count}</p></div>
@@ -186,7 +186,7 @@ export default function HistoricalBacktestPage() {
               ))}
             </section>
 
-            <section className="grid gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:grid-cols-3">
+            <section className="panel backtest-coverage">
               <div><p className="text-xs text-slate-400">الشموع 5m / 15m</p><p className="font-semibold tabular-nums">{coverage?.m5} / {coverage?.m15}</p></div>
               <div><p className="text-xs text-slate-400">الشموع 1h / 4h</p><p className="font-semibold tabular-nums">{coverage?.h1} / {coverage?.h4}</p></div>
               <div><p className="text-xs text-slate-400">Funding / OI</p><p className="font-semibold tabular-nums">{coverage?.funding} / {coverage?.oi}</p></div>
@@ -195,14 +195,14 @@ export default function HistoricalBacktestPage() {
               <div><p className="text-xs text-slate-400">صفقات مفتوحة عند النهاية</p><p className="font-semibold tabular-nums">{result.openAtEnd}</p></div>
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-              <div className="border-b border-slate-800 p-4">
+            <section className="panel backtest-table-panel">
+              <div className="backtest-table-title">
                 <h2 className="font-bold">تفصيل نتائج الصفقات · آخر 40</h2>
                 <p className="mt-1 text-xs text-slate-400">تظهر الصفقات المفتوحة عند نهاية الفترة منفصلة عن إحصاءات Win Rate وProfit Factor.</p>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[850px] text-right text-sm">
-                  <thead className="bg-slate-950 text-xs text-slate-400">
+                <table className="backtest-table">
+                  <thead className="backtest-table-head">
                     <tr>{["الاتجاه","الدخول","SL","TP1 / TP2","النتيجة الصافية","R","الحالة"].map(x => <th key={x} className="p-3 font-medium">{x}</th>)}</tr>
                   </thead>
                   <tbody>
@@ -222,7 +222,7 @@ export default function HistoricalBacktestPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-amber-900/60 bg-amber-950/20 p-4">
+            <section className="backtest-warning">
               <h2 className="font-bold text-amber-200">تنبيهات منهجية</h2>
               <ul className="mt-2 list-disc space-y-1 pr-5 text-sm leading-6 text-amber-100/80">
                 {warnings.map((warning, index) => <li key={index}>{warning}</li>)}
