@@ -1,0 +1,118 @@
+import { MODES, ema as marketEma, type TradingMode } from "./market";
+import { buildSharedTradeLevels } from "./trade-engine";
+import type { BacktestSignal, HistoricalSignalProvider } from "./backtest";
+import { analyze, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
+
+export type HistoricalFundingPoint = { time: number; rate: number };
+export type HistoricalOpenInterestPoint = { time: number; value: number };
+export type HistoricalOiMode = "none" | "4h-proxy";
+
+export type InstantHistoricalInput = {
+  marketCandles: Record<Frame, readonly C[]>;
+  funding: readonly HistoricalFundingPoint[];
+  openInterest?: readonly HistoricalOpenInterestPoint[];
+  oiMode?: HistoricalOiMode;
+  weights?: TrainedWeights | null;
+  mode?: TradingMode;
+  frame?: Frame;
+};
+
+/**
+ * Adapts the exact Instant decision engine to the walk-forward simulator.
+ * Decisions use only candles closed at the signal timestamp. The next candle
+ * open is used only to rebase the shared SL/TP geometry for execution.
+ */
+export function createInstantHistoricalSignalProvider(input: InstantHistoricalInput): HistoricalSignalProvider {
+  const frame = input.frame ?? "15m";
+  const mode = input.mode ?? "balanced";
+  const tracker: BreakTracker = {
+    frame, level: null, type: null, status: null, remaining: 0,
+    lastCandleTime: 0, detail: "", impactLong: 0, impactShort: 0,
+  };
+  const sortedFunding = [...input.funding].filter(x => Number.isFinite(x.time) && Number.isFinite(x.rate))
+    .sort((a, b) => a.time - b.time);
+  const sortedOi = [...(input.openInterest ?? [])].filter(x => Number.isFinite(x.time) && Number.isFinite(x.value) && x.value > 0)
+    .sort((a, b) => a.time - b.time);
+  const latestAt = <T extends { time: number }>(rows: readonly T[], time: number): T | null => {
+    let found: T | null = null;
+    for (const row of rows) {
+      if (row.time > time) break;
+      found = row;
+    }
+    return found;
+  };
+  const average = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+  const trend = (candles: readonly C[]): Trend4H => {
+    const closes = candles.map(x => x.close);
+    const e20 = marketEma(closes, 20).at(-1) ?? 0;
+    const e50 = marketEma(closes, 50).at(-1) ?? 0;
+    return { ema20: e20, ema50: e50, direction: e20 > e50 ? "صاعد" : e20 < e50 ? "هابط" : "محايد" };
+  };
+
+  return (closedHistory, executionPrice) => {
+    if (!closedHistory.length || !Number.isFinite(executionPrice) || executionPrice <= 0) return null;
+    const last = closedHistory[closedHistory.length - 1];
+    const asOfTime = last.closeTime + 1;
+    const closed = (rows: readonly C[]) => rows.filter(x => x.closeTime < asOfTime).slice(-240);
+    const candles = closedHistory.filter(x => x.closeTime < asOfTime).slice(-240) as C[];
+    if (candles.length < 60) return null;
+
+    const marketCandles = {
+      "5m": closed(input.marketCandles["5m"]),
+      "15m": closed(input.marketCandles["15m"]),
+      "1h": closed(input.marketCandles["1h"]),
+      "4h": closed(input.marketCandles["4h"]),
+    };
+    if (marketCandles["5m"].length < 25 || marketCandles["15m"].length < 25 ||
+        marketCandles["1h"].length < 50 || marketCandles["4h"].length < 50) return null;
+
+    const fundingPoint = latestAt(sortedFunding, asOfTime);
+    const oiPoint = input.oiMode === "4h-proxy" ? latestAt(sortedOi, asOfTime) : null;
+    const oiIndex = oiPoint ? sortedOi.indexOf(oiPoint) : -1;
+    const priorOi = oiIndex > 0 ? sortedOi[oiIndex - 1] : null;
+    // OI history is sampled every four hours; only apply its change to the
+    // first 15m decision after the observation, never repeat it for 16 bars.
+    const oiIsFresh = !!oiPoint && asOfTime - oiPoint.time <= 15 * 60 * 1000;
+    const oiDelta = oiIsFresh && priorOi ? oiPoint!.value - priorOi.value : null;
+    const oi = oiPoint?.value ?? 0;
+
+    const data: Data = {
+      price: last.close,
+      mark: last.close,
+      funding: fundingPoint?.rate ?? Number.NaN,
+      oi,
+      oiDelta,
+      candles,
+      chartCandles: [],
+      marketCandles,
+      volumeAverage15m: average(marketCandles["15m"].slice(-20).map(x => x.volume)),
+      trend1h: trend(marketCandles["1h"]),
+      trend4h: trend(marketCandles["4h"]),
+      updated: asOfTime,
+    };
+    const plan = analyze(data, frame, tracker, input.weights ?? null,
+      input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
+      mode, asOfTime);
+    if (plan.evaluation.decision === "NO TRADE") return null;
+
+    const direction = plan.evaluation.decision;
+    const levels = buildSharedTradeLevels({
+      direction,
+      entry: executionPrice,
+      atr: plan.atr,
+      support: plan.support,
+      resistance: plan.resistance,
+    });
+    if (!levels.valid) return null;
+    const signal: BacktestSignal = {
+      side: direction,
+      stopLoss: levels.stopLoss,
+      takeProfit1: levels.takeProfit1,
+      takeProfit2: levels.takeProfit2,
+      riskPercent: plan.evaluation.riskPercent,
+      setup: plan.postBreakType ? "breakout" : plan.patternKind !== "neutral" ? "reversal" : "trend",
+      score: direction === "LONG" ? plan.evaluation.longPct : plan.evaluation.shortPct,
+    };
+    return signal;
+  };
+}
