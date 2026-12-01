@@ -5,7 +5,7 @@ import { analyze, type BreakTracker, type C, type Data, type Frame, type Trained
 
 export type HistoricalFundingPoint = { time: number; rate: number; markPrice?: number };
 export type HistoricalOpenInterestPoint = { time: number; value: number };
-export type HistoricalOiMode = "none" | "4h-proxy";
+export type HistoricalOiMode = "none" | "15m" | "4h-proxy";
 
 export type InstantHistoricalInput = {
   marketCandles: Record<Frame, readonly C[]>;
@@ -67,11 +67,12 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
         marketCandles["1h"].length < 50 || marketCandles["4h"].length < 50) return null;
 
     const fundingPoint = latestAt(sortedFunding, asOfTime);
-    const oiPoint = input.oiMode === "4h-proxy" ? latestAt(sortedOi, asOfTime) : null;
+    const oiPoint = input.oiMode === "15m" || input.oiMode === "4h-proxy" ? latestAt(sortedOi, asOfTime) : null;
     const oiIndex = oiPoint ? sortedOi.indexOf(oiPoint) : -1;
     const priorOi = oiIndex > 0 ? sortedOi[oiIndex - 1] : null;
-    // OI history is sampled every four hours; only apply its change to the
-    // first 15m decision after the observation, never repeat it for 16 bars.
+    // Apply an OI change only to the first 15m decision after each observation.
+    // With 15m history this is a direct interval match; with 4h history it is
+    // a sparse proxy, not an interpolation across the intervening candles.
     const oiIsFresh = !!oiPoint && asOfTime - oiPoint.time <= 15 * 60 * 1000;
     const oiDelta = oiIsFresh && priorOi ? oiPoint!.value - priorOi.value : null;
     const oi = oiPoint?.value ?? 0;
