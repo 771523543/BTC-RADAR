@@ -153,3 +153,40 @@ export function advanceManagedTrade<T extends ManagedTrade>(
   }
   return next;
 }
+
+export type PositionSize = {
+  valid: boolean;
+  riskBudget: number;
+  quantity: number;
+  notional: number;
+  actualRisk: number;
+  reason: string;
+};
+
+/** One position-sizing formula for the signal log and POSITION SIZER UI. */
+export function calculatePositionSize(input: {
+  capital: number;
+  riskPercent: number;
+  entry: number;
+  stopLoss: number;
+}): PositionSize {
+  const { capital, riskPercent, entry, stopLoss } = input;
+  const invalid = (reason: string): PositionSize => ({
+    valid: false, riskBudget: 0, quantity: 0, notional: 0, actualRisk: 0, reason,
+  });
+  if (![capital, riskPercent, entry, stopLoss].every(Number.isFinite) ||
+      capital <= 0 || riskPercent <= 0 || riskPercent > 2 || entry <= 0 || stopLoss <= 0) {
+    return invalid("رأس المال أو نسبة المخاطرة أو مستويات الدخول والوقف غير صالحة.");
+  }
+  const distance = Math.abs(entry - stopLoss);
+  if (distance <= 0) return invalid("مسافة وقف الخسارة تساوي صفراً.");
+  const riskBudget = capital * riskPercent / 100;
+  const quantity = Math.min(riskBudget / distance, capital / entry);
+  const notional = quantity * entry;
+  const actualRisk = quantity * distance;
+  if (![riskBudget, quantity, notional, actualRisk].every(Number.isFinite) ||
+      quantity <= 0 || notional <= 0 || actualRisk <= 0) {
+    return invalid("تعذر حساب حجم مركز صالح.");
+  }
+  return { valid: true, riskBudget, quantity, notional, actualRisk, reason: "تم حساب الحجم وفق حد المخاطرة ورأس المال المتاح." };
+}
