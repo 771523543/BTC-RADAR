@@ -462,8 +462,8 @@ const candleReadout=useMemo(()=>{
  else if(plan.support!==null&&currentPrice<plan.support)liveState="السعر الحالي أسفل الدعم الأقرب؛ الكسر اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
  else if(plan.resistance!==null&&currentPrice>plan.resistance)liveState="السعر الحالي أعلى المقاومة الأقرب؛ الاختراق اللحظي لا يصبح مؤكداً إلا بإغلاق الشمعة";
  else if(plan.resistance!==null&&Math.abs(plan.resistance-currentPrice)<=near)liveState="الشمعة الحالية تقترب من المقاومة "+fmt(plan.resistance)+"؛ ننتظر الإغلاق";
- else if(plan.support!==null&&Math.abs(livePrice-plan.support)<=near)liveState="الشمعة الحالية تقترب من الدعم "+fmt(plan.support)+"؛ ننتظر الإغلاق";
- else if(plan.postBreakLevel!==null&&Math.abs(livePrice-plan.postBreakLevel)<=near)liveState="السعر يختبر المستوى المرجعي "+fmt(plan.postBreakLevel)+" لحظياً؛ لا تأكيد قبل الإغلاق";
+ else if(plan.support!==null&&Math.abs(currentPrice-plan.support)<=near)liveState="الشمعة الحالية تقترب من الدعم "+fmt(plan.support)+"؛ ننتظر الإغلاق";
+ else if(plan.postBreakLevel!==null&&Math.abs(currentPrice-plan.postBreakLevel)<=near)liveState="السعر يختبر المستوى المرجعي "+fmt(plan.postBreakLevel)+" لحظياً؛ لا تأكيد قبل الإغلاق";
  const capital=Number(sessionCapital),risk=plan.evaluation.riskPercent,validRisk=Number.isFinite(capital)&&capital>0&&Number.isFinite(risk)&&risk>0&&risk<=2;
  const riskAmount=validRisk?capital*risk/100:null;
  const gap=Math.abs(plan.evaluation.longPct-plan.evaluation.shortPct),higher=Math.max(plan.evaluation.longPct,plan.evaluation.shortPct);
