@@ -836,7 +836,7 @@ test("reports closed-trade performance separately by side and setup without coun
   const rows = candles(55, {
     51: { high: 101.5, low: 99.5, close: 101.2 },
     52: { high: 100.5, low: 98.5, close: 99 },
-    53: { high: 100.5, low: 99.5, close: 100 },
+    53: { high: 102.5, low: 99.5, close: 100 },
     54: { high: 102.5, low: 99.5, close: 101 },
   });
   let calls = 0;
