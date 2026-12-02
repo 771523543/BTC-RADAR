@@ -116,6 +116,17 @@ async function main() {
         invalidTradePlans: planRejections.length,
         averageRangeWidthAtr: average(ratios),
         medianRangeWidthAtr: median,
+        averageCandleWindowRangeAtr: average(rows.map(d => d.candleWindowRangeAtr ?? NaN).filter(Number.isFinite)),
+        medianCandleWindowRangeAtr: (() => {
+          const values = rows.map(d => d.candleWindowRangeAtr ?? NaN).filter(Number.isFinite).sort((a, b) => a - b);
+          return values.length ? Number(((values[Math.floor((values.length - 1) / 2)] + values[Math.ceil((values.length - 1) / 2)]) / 2).toFixed(3)) : null;
+        })(),
+        averageSingleCandleRangeAtr: average(rows.map(d => d.averageCandleRangeAtr ?? NaN).filter(Number.isFinite)),
+        medianSingleCandleRangeAtr: (() => {
+          const values = rows.map(d => d.medianCandleRangeAtr ?? NaN).filter(Number.isFinite).sort((a, b) => a - b);
+          return values.length ? Number(((values[Math.floor((values.length - 1) / 2)] + values[Math.ceil((values.length - 1) / 2)]) / 2).toFixed(3)) : null;
+        })(),
+        squeezeRowsWithCompressionSample: rows.filter(d => d.rangeSqueeze && d.candleCompressionSampleSize >= 20).length,
         averageEmaDistanceAtr: average(rows.map(d => d.emaDistanceAtr).filter(Number.isFinite)),
         averageRiskDistanceAtr: average(rows.filter(d => d.atr > 0).map(d => d.candidateRiskDistance / d.atr)),
         averageAvailableRewardAtr: average(rows.filter(d => d.atr > 0 && d.candidateAvailableReward !== null).map(d => (d.candidateAvailableReward as number) / d.atr)),
