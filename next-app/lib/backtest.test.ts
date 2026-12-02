@@ -833,7 +833,7 @@ test("measures 20-candle compression independently from support/resistance width
 
 
 test("reports closed-trade performance separately by side and setup without counting open positions", () => {
-  const rows = candles(55, {
+  const rows = candles(56, {
     // The entry executes at candle 51 open, so candle 52 is the first candle
     // allowed to resolve the LONG trade: TP1 first, then TP2.
     52: { high: 101.5, low: 99.5, close: 101.2 },
@@ -855,9 +855,12 @@ test("reports closed-trade performance separately by side and setup without coun
         side: "SHORT", stopLoss: 101, takeProfit1: 99, takeProfit2: 98,
         riskPercent: 0.5, setup: "breakout",
       };
+      if (calls === 3) return { ...longSignal, setup: "trend" };
       return null;
     },
   });
+  assert.equal(result.openAtEnd, 1);
+  assert.equal(result.trades.length, 3);
   assert.equal(result.performanceBySide.LONG.trades, 1);
   assert.equal(result.performanceBySide.SHORT.trades, 1);
   assert.equal(result.performanceBySetup.reversal.trades, 1);
