@@ -157,11 +157,14 @@ def main():
     end_exclusive = dt.date.fromisoformat(requested_end) if requested_end else dt.datetime.now(UTC).date()
     end_day = end_exclusive - dt.timedelta(days=1)
     start_day = end_day - dt.timedelta(days=DAYS - 1)
-    warmup_day = start_day - dt.timedelta(days=10)
+    # The live Instant engine receives up to 240 closed candles for both EMA trend frames.
+    # Keep the same historical context: 10 days for 1h and 40 days for 4h.
+    # The 15m replay itself has a 240-candle warmup; 5m/15m S/R only needs its latest 80 bars.
+    trend_warmup_days = {"1h": 10, "4h": 40}
 
     requests = []
     for interval in INTERVALS:
-        first_day = warmup_day if interval == "4h" else start_day
+        first_day = start_day - dt.timedelta(days=trend_warmup_days.get(interval, 0))
         day = first_day
         while day <= end_day:
             requests.append((interval, day))
@@ -210,6 +213,7 @@ def main():
     funding, funding_warnings = download_funding(start_day, end_day)
     warnings = [
         "Candles loaded from Binance official USD-M Futures public archives.",
+        "1h and 4h trend frames include 10 and 40 prior days respectively, providing at least 240 closed candles at the first replay decision."
         "Open Interest loaded from Binance daily metrics archives; post-2026-06-25 create_time labels were shifted forward by 5 minutes to avoid lookahead.",
         "The replay uses complete UTC days only; the current partial UTC day is excluded.",
     ]
