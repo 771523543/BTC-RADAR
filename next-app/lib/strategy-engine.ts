@@ -44,6 +44,10 @@ export function hasDirectionalEntryTrigger(input:EntryTriggerInput){
 export function isPriceNearLevel(price:number,level:number,maxDistance:number){
  return Number.isFinite(price)&&Number.isFinite(level)&&Number.isFinite(maxDistance)&&maxDistance>=0&&Math.abs(price-level)<=maxDistance;
 }
+/** A confirmed break is actionable only while price remains near the broken level and on its new side. */
+export function isFreshBreakEntry(price:number,level:number,direction:"LONG"|"SHORT",maxDistance:number){
+ return isPriceNearLevel(price,level,maxDistance)&&(direction==="LONG"?price>level:price<level);
+}
 export type CrossedLevel={type:BreakType;level:number};
 /** Find a real pivot level crossed between two consecutive prices.
  * Pivot identity comes from marketLevels.all, never from nearest-above/below display lists.
@@ -172,7 +176,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const priorWindow=c.slice(-21,-1),oldLow=priorWindow.length?Math.min(...priorWindow.map(x=>x.low)):last.low,oldHigh=priorWindow.length?Math.max(...priorWindow.map(x=>x.high)):last.high;
  const sweepLow=last.low<oldLow&&last.close>oldLow,sweepHigh=last.high>oldHigh&&last.close<oldHigh;
  const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a});
- const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=closedBreakCandidate?.type==="BROKEN_SUPPORT"&&last.close<closedBreakCandidate.level-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=closedBreakCandidate?.type==="BROKEN_RESISTANCE"&&last.close>closedBreakCandidate.level+atrBuffer&&last.close>last.open&&volRatio>=1.05;
+ const atrBuffer=Math.max(a*.2,entry*.0001),breakTriggerMaxDistance=Math.max(a*.75,entry*.0015),breakdownConfirmed=closedBreakCandidate?.type==="BROKEN_SUPPORT"&&last.close<closedBreakCandidate.level-atrBuffer&&last.close<last.open&&volRatio>=1.05&&isFreshBreakEntry(entry,closedBreakCandidate.level,"SHORT",breakTriggerMaxDistance),breakoutConfirmed=closedBreakCandidate?.type==="BROKEN_RESISTANCE"&&last.close>closedBreakCandidate.level+atrBuffer&&last.close>last.open&&volRatio>=1.05&&isFreshBreakEntry(entry,closedBreakCandidate.level,"LONG",breakTriggerMaxDistance);
  const supportScoreEvidence=supportEvidence&&!(pat.status==="weak"&&pat.kind==="bull");
  const resistanceScoreEvidence=resistanceEvidence&&!(pat.status==="weak"&&pat.kind==="bear");
  const supportOverrun=brokenSupport?brokenSupport.price-entry:0;
