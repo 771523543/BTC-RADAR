@@ -36,6 +36,9 @@ export type HistoricalDecisionDiagnostic = {
   atr: number;
   rangeWidth: number;
   rangeSqueeze: boolean;
+  emaCompression: boolean;
+  emaGapPct: number;
+  chopReason: string;
   candleCompressionSampleSize: number;
   candleWindowRangeAtr: number | null;
   averageCandleRangeAtr: number | null;
@@ -226,6 +229,9 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       atr: plan.atr,
       rangeWidth: plan.rangeWidth,
       rangeSqueeze: plan.rangeSqueeze,
+      emaCompression: plan.emaCompression,
+      emaGapPct: plan.emaGapPct,
+      chopReason: plan.chopReason,
       candleCompressionSampleSize: candleCompression.sampleSize,
       candleWindowRangeAtr: candleCompression.windowRangeAtr,
       averageCandleRangeAtr: candleCompression.averageCandleRangeAtr,
