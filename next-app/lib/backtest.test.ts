@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
 import { calculateLevels } from "./market";
+import { buildSharedTradeLevels } from "./trade-engine";
 import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
@@ -484,4 +485,38 @@ test("uses the pattern signal candle volume, not the later confirmation candle v
   assert.equal(lowSignalVolume.status, "confirmed");
   assert.equal(lowSignalVolume.volumeConfirmed, false);
   assert.equal(lowSignalVolume.score, 9 * 0.65);
+});
+
+
+test("builds LONG and SHORT trade plans from the same directional S/R geometry", () => {
+  const long = buildSharedTradeLevels({
+    direction: "LONG", entry: 100, atr: 1, support: 99.5, resistance: 104,
+  });
+  assert.equal(long.valid, true);
+  assert.ok(long.stopLoss < long.entry);
+  assert.ok(long.takeProfit1 > long.entry);
+  assert.ok(long.takeProfit2 > long.takeProfit1);
+  assert.ok(long.rewardRiskRatio >= 1.5);
+
+  const short = buildSharedTradeLevels({
+    direction: "SHORT", entry: 100, atr: 1, support: 96, resistance: 100.5,
+  });
+  assert.equal(short.valid, true);
+  assert.ok(short.stopLoss > short.entry);
+  assert.ok(short.takeProfit1 < short.entry);
+  assert.ok(short.takeProfit2 < short.takeProfit1);
+  assert.ok(short.rewardRiskRatio >= 1.5);
+});
+
+test("rejects LONG and SHORT plans when the nearest opposing zone leaves insufficient net reward", () => {
+  const long = buildSharedTradeLevels({
+    direction: "LONG", entry: 100, atr: 1, support: 99.5, resistance: 101,
+  });
+  const short = buildSharedTradeLevels({
+    direction: "SHORT", entry: 100, atr: 1, support: 99, resistance: 100.5,
+  });
+  assert.equal(long.valid, false);
+  assert.equal(short.valid, false);
+  assert.match(long.reason, /الحد الأدنى للعائد/);
+  assert.match(short.reason, /الحد الأدنى للعائد/);
 });
