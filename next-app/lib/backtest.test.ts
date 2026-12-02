@@ -661,3 +661,78 @@ test("mirrored bullish and bearish engulfing patterns receive symmetric confirma
   assert.equal(bullishPattern.score, bearishPattern.score);
   assert.equal(bullishPattern.volumeConfirmed, bearishPattern.volumeConfirmed);
 });
+
+test("full strategy scores mirror between LONG and SHORT on reflected market data", () => {
+  const makeCandles = (count: number, intervalMs: number): C[] =>
+    Array.from({ length: count }, (_, i) => {
+      const close = 100 + i * 0.025 + Math.sin(i / 7) * 1.8;
+      const open = i === 0 ? close - 0.1 : 100 + (i - 1) * 0.025 + Math.sin((i - 1) / 7) * 1.8;
+      return {
+        time: i * intervalMs,
+        closeTime: (i + 1) * intervalMs - 1,
+        open,
+        high: Math.max(open, close) + 0.45,
+        low: Math.min(open, close) - 0.45,
+        close,
+        volume: 100 + (i % 9) * 7,
+      };
+    });
+  const baseMarket = {
+    "5m": makeCandles(240, 5 * 60_000),
+    "15m": makeCandles(240, 15 * 60_000),
+    "1h": makeCandles(240, 60 * 60_000),
+    "4h": makeCandles(240, 4 * 60 * 60_000),
+  };
+  const reflectPrice = (price: number) => 200 - price;
+  const reflectCandles = (rows: C[]): C[] => rows.map(candle => ({
+    ...candle,
+    open: reflectPrice(candle.open),
+    high: reflectPrice(candle.low),
+    low: reflectPrice(candle.high),
+    close: reflectPrice(candle.close),
+  }));
+  const mirroredMarket = {
+    "5m": reflectCandles(baseMarket["5m"]),
+    "15m": reflectCandles(baseMarket["15m"]),
+    "1h": reflectCandles(baseMarket["1h"]),
+    "4h": reflectCandles(baseMarket["4h"]),
+  };
+  const last = baseMarket["15m"][baseMarket["15m"].length - 1];
+  const mirroredLast = mirroredMarket["15m"][mirroredMarket["15m"].length - 1];
+  const makeData = (marketCandles: typeof baseMarket, mirrored: boolean): Data => ({
+    price: mirrored ? reflectPrice(last.close) : last.close,
+    mark: mirrored ? reflectPrice(last.close) : last.close,
+    funding: mirrored ? -0.0002 : 0.0002,
+    oi: 10_000,
+    oiDelta: mirrored ? -25 : 25,
+    candles: marketCandles["15m"],
+    chartCandles: [],
+    marketCandles,
+    volumeAverage15m: 100,
+    trend1h: mirrored
+      ? { ema20: 95, ema50: 96, direction: "هابط" }
+      : { ema20: 105, ema50: 104, direction: "صاعد" },
+    trend4h: mirrored
+      ? { ema20: 95, ema50: 96, direction: "هابط" }
+      : { ema20: 105, ema50: 104, direction: "صاعد" },
+    updated: mirrored ? mirroredLast.closeTime + 1 : last.closeTime + 1,
+  });
+  const tracker = (): BreakTracker => ({
+    frame: "15m",
+    level: null,
+    type: null,
+    status: null,
+    remaining: 0,
+    lastCandleTime: 0,
+    detail: "",
+    impactLong: 0,
+    impactShort: 0,
+  });
+  const asOfTime = last.closeTime + 1;
+  const normal = analyze(makeData(baseMarket, false), "15m", tracker(), null, "not loaded", "balanced", asOfTime, true);
+  const mirrored = analyze(makeData(mirroredMarket, true), "15m", tracker(), null, "not loaded", "balanced", asOfTime, true);
+
+  assert.equal(normal.longScore, mirrored.shortScore, "LONG score must equal reflected SHORT score");
+  assert.equal(normal.shortScore, mirrored.longScore, "SHORT score must equal reflected LONG score");
+});
+
