@@ -143,7 +143,9 @@ export default function HistoricalBacktestPage() {
             <p className="mb-2 text-xs text-amber-300">رسوم المحاكاة: 0.10% لكل جانب. الانزلاق السعري غير ممثل في هذه النسخة؛ راعِ ذلك عند تقييم النتائج.</p>
             <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[
-                ["صافي النتيجة", money(result.netPnl)],
+                ["نتيجة الصفقات المغلقة", money(result.closedNetPnl)],
+                ["الربح/الخسارة العائمة", money(result.openPnl)],
+                ["الإجمالي شامل العائم", money(result.netPnl)],
                 ["Win Rate", pct(result.winRate)],
                 ["Profit Factor", result.profitFactor === null ? "∞" : fmt(result.profitFactor, 2)],
                 ["Max Drawdown", fmt(result.maxDrawdown, 2) + " USDT"],
