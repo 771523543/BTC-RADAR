@@ -35,6 +35,11 @@ export function resolveLevelEvidence(input:LevelEvidenceInput){
  const resistance=input.resistanceRejection||resistanceSweep;
  return{support,resistance,supportSweep,resistanceSweep};
 }
+export type EntryTriggerInput={levelReaction:boolean;breakConfirmed:boolean;retestConfirmed:boolean;patternConfirmed:boolean};
+/** A directional score is not enough: every entry needs at least one completed trigger. */
+export function hasDirectionalEntryTrigger(input:EntryTriggerInput){
+ return input.levelReaction||input.breakConfirmed||input.retestConfirmed||input.patternConfirmed;
+}
 export type CrossedLevel={type:BreakType;level:number};
 /** Find a real pivot level crossed between two consecutive prices.
  * Pivot identity comes from marketLevels.all, never from nearest-above/below display lists.
@@ -365,8 +370,8 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const blockers:string[]=[];
  // A high score is not an entry trigger. Require an actual level reaction,
  // a volume-confirmed break/retest, or a completed directional candle pattern.
- const longEntryTrigger=supportScoreEvidence||breakoutConfirmed||retestLong||(pat.kind==="bull"&&pat.status==="confirmed"&&pat.score>0);
- const shortEntryTrigger=resistanceScoreEvidence||breakdownConfirmed||retestShort||(pat.kind==="bear"&&pat.status==="confirmed"&&pat.score>0);
+ const longEntryTrigger=hasDirectionalEntryTrigger({levelReaction:supportScoreEvidence,breakConfirmed:breakoutConfirmed,retestConfirmed:retestLong,patternConfirmed:pat.kind==="bull"&&pat.status==="confirmed"&&pat.score>0});
+ const shortEntryTrigger=hasDirectionalEntryTrigger({levelReaction:resistanceScoreEvidence,breakConfirmed:breakdownConfirmed,retestConfirmed:retestShort,patternConfirmed:pat.kind==="bear"&&pat.status==="confirmed"&&pat.score>0});
  if(effectiveCandidate==="LONG"&&!longEntryTrigger)blockers.push("لا يوجد محفز دخول LONG مؤكد: لا ارتداد دعم أو Sweep أو اختراق/إعادة اختبار أو نموذج صاعد مكتمل");
  if(effectiveCandidate==="SHORT"&&!shortEntryTrigger)blockers.push("لا يوجد محفز دخول SHORT مؤكد: لا رفض مقاومة أو Sweep أو كسر/إعادة اختبار أو نموذج هابط مكتمل");
  if(higher<modeConfig.threshold*100)blockers.push("الدرجة الأعلى أقل من "+Math.round(modeConfig.threshold*100)+"%");
