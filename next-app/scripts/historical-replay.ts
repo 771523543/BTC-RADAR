@@ -178,7 +178,7 @@ async function main() {
         emaOnly: eligibleCandidates.filter(d => !d.rangeSqueeze && d.emaCompression).length,
         rangeOnly: eligibleCandidates.filter(d => d.rangeSqueeze && !d.emaCompression).length,
         neither: eligibleCandidates.filter(d => !d.rangeSqueeze && !d.emaCompression).length,
-        averageEmaGapPct: eligibleCandidates.length
+        averageEmaGapPct: eligibleCandidates.some(d => Number.isFinite(d.emaGapPct))
           ? Number((eligibleCandidates.reduce((sum, d) => sum + (Number.isFinite(d.emaGapPct) ? d.emaGapPct : 0), 0) / eligibleCandidates.filter(d => Number.isFinite(d.emaGapPct)).length).toFixed(4))
           : null,
       },
