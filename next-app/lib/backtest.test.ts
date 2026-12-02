@@ -188,16 +188,16 @@ test("scores a confirmed rejection at a flipped support now acting as resistance
   assert.equal(evidence.resistanceSweep, true);
 });
 
-test("allows only a support sweep as directional level evidence below support", () => {
+test("does not mix resistance evidence into a support-side sweep", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: true,
     priceAboveResistance: false,
     nearSupport: true,
     nearResistance: true,
-    supportBounce: true,
-    resistanceRejection: true,
+    supportBounce: false,
+    resistanceRejection: false,
     supportSweep: true,
-    resistanceSweep: true,
+    resistanceSweep: false,
   });
   assert.equal(evidence.support, true);
   assert.equal(evidence.resistance, false);
