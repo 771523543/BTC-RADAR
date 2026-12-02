@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
 import { calculateLevels } from "./market";
-import { analyze, findCrossedLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -23,6 +23,20 @@ const longSignal: BacktestSignal = {
   takeProfit2: 102,
   riskPercent: 0.5,
 };
+
+test("does not activate LONG or SHORT from scores or level proximity without a completed trigger", () => {
+  const proximityOnly = {
+    levelReaction: false,
+    breakConfirmed: false,
+    retestConfirmed: false,
+    patternConfirmed: false,
+  };
+  assert.equal(hasDirectionalEntryTrigger(proximityOnly), false);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, levelReaction: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, breakConfirmed: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, retestConfirmed: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, patternConfirmed: true }), true);
+});
 
 test("returns the five nearest closed support and resistance zones from an 80-candle window", () => {
   const interval = 15 * 60_000;
