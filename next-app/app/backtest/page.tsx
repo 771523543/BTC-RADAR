@@ -74,6 +74,7 @@ export default function HistoricalBacktestPage() {
         weights ? "تم استخدام ملف BTCUSDT 15m المدرّب." : "الأوزان المدرّبة غير متاحة؛ هذه جولة بالقواعد الأساسية فقط.",
         selectedOiMode === "4h-proxy" ? "OI يستخدم عينات 4H كوكيل تقريبي، وليس تغير OI لكل شمعة 15m." : "لم يُستخدم OI في حساب القرار.",
         "النتائج محاكاة تاريخية وليست ضماناً للأداء المستقبلي. المخاطرة محسوبة على رأس مال ثابت لكل صفقة.",
+        "رسوم المحاكاة: 0.10% لكل جانب (دخول/خروج). لا يُحاكى الانزلاق السعري حالياً؛ لذلك قد تكون النتائج أفضل من التنفيذ الفعلي.",
       ]);
       setResult(replay);
       setStage("اكتملت إعادة التشغيل التاريخية.");
@@ -139,6 +140,7 @@ export default function HistoricalBacktestPage() {
 
         {result && (
           <>
+            <p className="mb-2 text-xs text-amber-300">رسوم المحاكاة: 0.10% لكل جانب. الانزلاق السعري غير ممثل في هذه النسخة؛ راعِ ذلك عند تقييم النتائج.</p>
             <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[
                 ["صافي النتيجة", money(result.netPnl)],
