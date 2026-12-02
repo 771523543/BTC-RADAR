@@ -178,7 +178,9 @@ async function main() {
         emaOnly: eligibleCandidates.filter(d => !d.rangeSqueeze && d.emaCompression).length,
         rangeOnly: eligibleCandidates.filter(d => d.rangeSqueeze && !d.emaCompression).length,
         neither: eligibleCandidates.filter(d => !d.rangeSqueeze && !d.emaCompression).length,
-        averageEmaGapPct: average(eligibleCandidates.map(d => d.emaGapPct).filter(Number.isFinite)),
+        averageEmaGapPct: eligibleCandidates.some(d => Number.isFinite(d.emaGapPct))
+          ? Number((eligibleCandidates.reduce((sum, d) => sum + (Number.isFinite(d.emaGapPct) ? d.emaGapPct : 0), 0) / eligibleCandidates.filter(d => Number.isFinite(d.emaGapPct)).length).toFixed(4))
+          : null,
       },
       eligibleCandidatesBlockedByReason: [...candidateBlockers.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
       eligibleCandidateGeometry,
