@@ -830,3 +830,37 @@ test("measures 20-candle compression independently from support/resistance width
   assert.equal(measureCandleCompression(rows.slice(0, 5), 0, 20).windowRangeAtr, null);
   assert.equal(measureCandleCompression([], 4, 20).sampleSize, 0);
 });
+
+
+test("reports closed-trade performance separately by side and setup without counting open positions", () => {
+  const rows = candles(55, {
+    51: { high: 102.5, low: 99.5, close: 101 },
+    52: { high: 102.5, low: 99.5, close: 101 },
+    53: { high: 100.5, low: 98.5, close: 99 },
+    54: { high: 100.5, low: 98.5, close: 99 },
+  });
+  let calls = 0;
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    maxHoldingCandles: 1,
+    getSignal: () => {
+      calls += 1;
+      if (calls === 1) return { ...longSignal, setup: "reversal" };
+      if (calls === 3) return {
+        side: "SHORT", stopLoss: 101, takeProfit1: 99, takeProfit2: 98,
+        riskPercent: 0.5, setup: "breakout",
+      };
+      return null;
+    },
+  });
+  assert.equal(result.performanceBySide.LONG.trades, 1);
+  assert.equal(result.performanceBySide.SHORT.trades, 1);
+  assert.equal(result.performanceBySetup.reversal.trades, 1);
+  assert.equal(result.performanceBySetup.breakout.trades, 1);
+  assert.equal(result.performanceBySide.LONG.stopRate, 0);
+  assert.equal(result.performanceBySide.SHORT.stopRate, 100);
+  assert.equal(result.performanceBySide.LONG.tp1Rate, 100);
+  assert.equal(result.performanceBySetup.trend.trades, 0);
+});
