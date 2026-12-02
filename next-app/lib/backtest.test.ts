@@ -736,3 +736,87 @@ test("full strategy scores mirror between LONG and SHORT on reflected market dat
   assert.equal(normal.shortScore, mirrored.longScore, "SHORT score must equal reflected LONG score");
 });
 
+
+
+test("mirrored market data produces mirrored LONG and SHORT scores", () => {
+  const makeCandles = (count: number, intervalMs: number): C[] =>
+    Array.from({ length: count }, (_, i) => {
+      const close = 100 + i * 0.025 + Math.sin(i / 7) * 1.8;
+      const open = i === 0 ? close - 0.1 : 100 + (i - 1) * 0.025 + Math.sin((i - 1) / 7) * 1.8;
+      return {
+        time: i * intervalMs,
+        closeTime: (i + 1) * intervalMs - 1,
+        open,
+        high: Math.max(open, close) + 0.45,
+        low: Math.min(open, close) - 0.45,
+        close,
+        volume: 100 + (i % 9) * 7,
+      };
+    });
+  const baseMarket = {
+    "5m": makeCandles(240, 5 * 60_000),
+    "15m": makeCandles(240, 15 * 60_000),
+    "1h": makeCandles(240, 60 * 60_000),
+    "4h": makeCandles(240, 4 * 60 * 60_000),
+  };
+  const mirror = (rows: C[]): C[] => rows.map(c => ({
+    ...c,
+    open: 300 - c.open,
+    high: 300 - c.low,
+    low: 300 - c.high,
+    close: 300 - c.close,
+  }));
+  const baseCandles = baseMarket["15m"];
+  const last = baseCandles[baseCandles.length - 1];
+  const asOfTime = last.closeTime + 1;
+  const makeData = (inverted: boolean): Data => {
+    const marketCandles = inverted
+      ? {
+          "5m": mirror(baseMarket["5m"]),
+          "15m": mirror(baseMarket["15m"]),
+          "1h": mirror(baseMarket["1h"]),
+          "4h": mirror(baseMarket["4h"]),
+        }
+      : baseMarket;
+    const candles = marketCandles["15m"];
+    const current = candles[candles.length - 1];
+    return {
+      price: current.close,
+      mark: current.close,
+      funding: inverted ? -0.0001 : 0.0001,
+      oi: 10_000,
+      oiDelta: 0,
+      candles,
+      chartCandles: [],
+      marketCandles,
+      volumeAverage15m: 100,
+      trend1h: {
+        ema20: inverted ? 195 : 105,
+        ema50: inverted ? 196 : 104,
+        direction: inverted ? "هابط" : "صاعد",
+      },
+      trend4h: {
+        ema20: inverted ? 195 : 105,
+        ema50: inverted ? 196 : 104,
+        direction: inverted ? "هابط" : "صاعد",
+      },
+      updated: asOfTime,
+    };
+  };
+  const makeTracker = (): BreakTracker => ({
+    frame: "15m",
+    level: null,
+    type: null,
+    status: null,
+    remaining: 0,
+    lastCandleTime: 0,
+    detail: "",
+    impactLong: 0,
+    impactShort: 0,
+  });
+  const normal = analyze(makeData(false), "15m", makeTracker(), null, "not loaded", "balanced", asOfTime, true);
+  const inverted = analyze(makeData(true), "15m", makeTracker(), null, "not loaded", "balanced", asOfTime, true);
+
+  assert.equal(normal.longScore, inverted.shortScore);
+  assert.equal(normal.shortScore, inverted.longScore);
+});
