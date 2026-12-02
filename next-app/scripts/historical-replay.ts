@@ -71,6 +71,20 @@ async function main() {
       maxHoldingCandles: 96,
       onDecision: diagnostic => decisions.push(diagnostic),
     });
+    const withoutSqueezeBlocker = runInstantHistoricalBacktest({
+      marketCandles: dataset.marketCandles,
+      funding,
+      openInterest: dataset.openInterest,
+      oiMode: dataset.openInterest.length ? "5m" : "none",
+      weights,
+      mode,
+      frame: "15m",
+      capital,
+      minWarmupCandles: 240,
+      maxHoldingCandles: 96,
+      ignoreRangeSqueezeBlocker: true,
+    });
+    const withoutSqueezeClosed = withoutSqueezeBlocker.trades.filter(t => t.status !== "مفتوحة عند نهاية الاختبار");
     const closed = replay.trades.filter(t => t.status !== "مفتوحة عند نهاية الاختبار");
     const blockers = new Map<string, number>();
     for (const diagnostic of decisions) {
@@ -247,6 +261,18 @@ async function main() {
     };
     return {
       mode,
+      counterfactualWithoutSqueezeBlocker: {
+        closedTrades: withoutSqueezeBlocker.closedTrades,
+        openAtEnd: withoutSqueezeBlocker.openAtEnd,
+        netPnlIncludingOpenMark: Number(withoutSqueezeBlocker.netPnl.toFixed(4)),
+        winRatePercent: withoutSqueezeBlocker.winRate === null ? null : Number(withoutSqueezeBlocker.winRate.toFixed(2)),
+        profitFactor: withoutSqueezeBlocker.profitFactor === null ? null : Number(withoutSqueezeBlocker.profitFactor.toFixed(4)),
+        maxDrawdown: Number(withoutSqueezeBlocker.maxDrawdown.toFixed(4)),
+        longTrades: withoutSqueezeBlocker.longTrades,
+        shortTrades: withoutSqueezeBlocker.shortTrades,
+        stopClosures: withoutSqueezeBlocker.stopClosures,
+        tp2Closures: withoutSqueezeBlocker.tp2Closures,
+      },
       directionalDiagnostics,
       tradeQualitySegments,
       overall: {
