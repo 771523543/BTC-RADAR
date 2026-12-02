@@ -217,6 +217,9 @@ test("does not count an open end-of-window position as a closed win or loss", ()
   });
   assert.equal(result.openAtEnd, 1);
   assert.equal(result.closedTrades, 0);
+  assert.equal(result.closedNetPnl, 0);
+  assert.equal(result.openPnl, result.trades[0].netPnl);
+  assert.equal(result.netPnl, result.openPnl);
   assert.equal(result.winRate, null);
   assert.equal(result.profitFactor, 0);
   assert.equal(result.trades[0].status, "مفتوحة عند نهاية الاختبار");
@@ -829,4 +832,128 @@ test("measures 20-candle compression independently from support/resistance width
   assert.equal(measured.averageCandleRangeAtr, 0.625);
   assert.equal(measureCandleCompression(rows.slice(0, 5), 0, 20).windowRangeAtr, null);
   assert.equal(measureCandleCompression([], 4, 20).sampleSize, 0);
+});
+
+
+test("reports closed-trade performance separately by side and setup without counting open positions", () => {
+  const rows = candles(56, {
+    // The entry executes at candle 51 open. Candle 52 reaches TP1;
+    // candle 53 then reaches the stop after the partial target.
+    52: { high: 101.5, low: 99.5, close: 101.2 },
+    53: { high: 101.5, low: 98.5, close: 100 },
+    // The SHORT executes at candle 54 open; both boundaries are crossed,
+    // and the simulator conservatively prioritizes the stop.
+    54: { high: 102.5, low: 98.5, close: 100 },
+  });
+  let calls = 0;
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    maxHoldingCandles: 3,
+    getSignal: () => {
+      calls += 1;
+      if (calls === 1) return { ...longSignal, setup: "reversal" };
+      if (calls === 2) return {
+        side: "SHORT", stopLoss: 101, takeProfit1: 99, takeProfit2: 98,
+        riskPercent: 0.5, setup: "breakout",
+      };
+      if (calls === 3) return { ...longSignal, setup: "trend" };
+      return null;
+    },
+  });
+  assert.equal(result.openAtEnd, 1);
+  assert.equal(result.trades.length, 3);
+  assert.equal(result.performanceBySide.LONG.trades, 1);
+  assert.equal(result.performanceBySide.SHORT.trades, 1);
+  assert.equal(result.performanceBySetup.reversal.trades, 1);
+  assert.equal(result.performanceBySetup.breakout.trades, 1);
+  assert.equal(result.performanceBySide.LONG.stopRate, 100);
+  assert.equal(result.performanceBySide.SHORT.stopRate, 100);
+  assert.equal(result.performanceBySide.LONG.tp1Rate, 100);
+  assert.equal(result.performanceBySetup.trend.trades, 0);
+  assert.equal(result.performanceBySetup.trend.netPnl, 0);
+  assert.equal(result.performanceBySetup.trend.averageR, null);
+
+  // The third LONG is still open at the end. Its marked PnL must not leak
+  // into the closed-LONG net PnL or average-R subgroup statistics.
+  const closedLong = result.trades.find(trade =>
+    trade.side === "LONG" && trade.status !== "مفتوحة عند نهاية الاختبار"
+  );
+  assert.ok(closedLong);
+  assert.equal(result.performanceBySide.LONG.netPnl, closedLong.netPnl);
+  assert.equal(result.performanceBySide.LONG.averageR, closedLong.returnOnRisk);
+});
+
+
+test("deducts entry/exit fees and applies funding cashflow to an open position", () => {
+  const rows = candles(53, {
+    52: { high: 102.5, low: 99.5, close: 102.2 },
+  });
+  const entry = rows[51].open;
+  const qty = 50 / (Math.abs(entry - 99) + (entry + 99) * 0.001);
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    fundingEvents: [{ time: rows[52].time, rate: 0.001, markPrice: 100 }],
+    getSignal: (() => {
+      let emitted = false;
+      return () => {
+        if (emitted) return null;
+        emitted = true;
+        return longSignal;
+      };
+    })(),
+  });
+  const trade = result.trades[0];
+  const expectedFunding = -100 * qty * 0.001;
+  const expectedFees = (entry + 101) * (qty * 0.5) * 0.001 +
+    (entry + 102) * (qty * 0.5) * 0.001;
+  const expectedGross = (101 - entry) * (qty * 0.5) +
+    (102 - entry) * (qty * 0.5);
+
+  assert.equal(result.feeRatePerSide, 0.001);
+  assert.equal(result.fundingNetPnl, trade.fundingPnl);
+  assert.ok(Math.abs(trade.fundingPnl - expectedFunding) < 1e-8);
+  assert.ok(Math.abs(trade.netPnl - (expectedGross - expectedFees + expectedFunding)) < 1e-8);
+  assert.ok(trade.netPnl < expectedGross);
+});
+
+
+test("charges fees on both partial exits and preserves funding when TP1 is followed by a stop", () => {
+  const rows = candles(54, {
+    52: { high: 101.5, low: 99.5, close: 101.2 },
+    53: { high: 101.5, low: 98.5, close: 100 },
+  });
+  const entry = rows[51].open;
+  const qty = 50 / (Math.abs(entry - 99) + (entry + 99) * 0.001);
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    maxHoldingCandles: 10,
+    fundingEvents: [{ time: rows[52].time, rate: 0.001, markPrice: 100 }],
+    getSignal: (() => {
+      let emitted = false;
+      return () => {
+        if (emitted) return null;
+        emitted = true;
+        return longSignal;
+      };
+    })(),
+  });
+
+  const trade = result.trades[0];
+  const halfQty = qty * 0.5;
+  const expectedGross = (101 - entry) * halfQty + (99 - entry) * halfQty;
+  const expectedFees = (entry + 101) * halfQty * 0.001 +
+    (entry + 99) * halfQty * 0.001;
+  const expectedFunding = -100 * qty * 0.001;
+
+  assert.equal(trade.status, "ضرب الوقف SL ❌");
+  assert.equal(trade.tp1Hit, true);
+  assert.equal(result.closedTrades, 1);
+  assert.ok(Math.abs(trade.fundingPnl - expectedFunding) < 1e-8);
+  assert.ok(Math.abs(trade.netPnl - (expectedGross - expectedFees + expectedFunding)) < 1e-8);
 });

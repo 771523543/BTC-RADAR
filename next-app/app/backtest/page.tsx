@@ -35,7 +35,7 @@ export default function HistoricalBacktestPage() {
     try {
       setStage("تحميل شموع Binance Futures التاريخية للفريمات الأربعة...");
       const dataset = await loadHistoricalDataset(days);
-      setStage("تحميل الأوزان المدرّبة ثم تشغيل محرك Instant على الشموع المغلقة...");
+      setStage("تحميل ملف أهمية الميزات للتشخيص ثم تشغيل محرك Instant على الشموع المغلقة...");
       let weights: TrainedWeights | null = null;
       try {
         const response = await fetch("/BTC-RADAR/btc-weights.json", { cache: "no-store" });
@@ -71,9 +71,10 @@ export default function HistoricalBacktestPage() {
       });
       setWarnings([
         ...dataset.warnings,
-        weights ? "تم استخدام ملف BTCUSDT 15m المدرّب." : "الأوزان المدرّبة غير متاحة؛ هذه جولة بالقواعد الأساسية فقط.",
+        weights ? "تم تحميل أهمية ميزات BTCUSDT 15m للتشخيص فقط؛ هذه الأوزان لا تغيّر قرار LONG/SHORT في المحرك." : "ملف أهمية الميزات غير متاح؛ يستمر المحرك بالقواعد الأساسية، دون نموذج تنبؤ اتجاهي.",
         selectedOiMode === "4h-proxy" ? "OI يستخدم عينات 4H كوكيل تقريبي، وليس تغير OI لكل شمعة 15m." : "لم يُستخدم OI في حساب القرار.",
         "النتائج محاكاة تاريخية وليست ضماناً للأداء المستقبلي. المخاطرة محسوبة على رأس مال ثابت لكل صفقة.",
+        "رسوم المحاكاة: 0.10% لكل جانب (دخول/خروج). لا يُحاكى الانزلاق السعري حالياً؛ لذلك قد تكون النتائج أفضل من التنفيذ الفعلي.",
       ]);
       setResult(replay);
       setStage("اكتملت إعادة التشغيل التاريخية.");
@@ -85,21 +86,9 @@ export default function HistoricalBacktestPage() {
     }
   };
 
-  const sideStats = (side: "LONG" | "SHORT") => {
-    const rows = (result?.trades ?? []).filter(t => t.side === side && t.status !== "مفتوحة عند نهاية الاختبار");
-    const wins = rows.filter(t => t.netPnl > 0);
-    const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
-    const grossLoss = Math.abs(rows.filter(t => t.netPnl <= 0).reduce((sum, t) => sum + t.netPnl, 0));
-    const net = rows.reduce((sum, t) => sum + t.netPnl, 0);
-    return {
-      count: rows.length,
-      net,
-      winRate: rows.length ? wins.length / rows.length * 100 : null,
-      profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
-    };
-  };
-  const longStats = sideStats("LONG");
-  const shortStats = sideStats("SHORT");
+  const emptyStats = { trades: 0, wins: 0, losses: 0, winRate: null, profitFactor: 0, netPnl: 0, averageR: null, stopRate: null, tp1Rate: null };
+  const longStats = result?.performanceBySide.LONG ?? emptyStats;
+  const shortStats = result?.performanceBySide.SHORT ?? emptyStats;
 
   return (
     <main className="backtest-page min-h-screen">
@@ -151,9 +140,12 @@ export default function HistoricalBacktestPage() {
 
         {result && (
           <>
+            <p className="mb-2 text-xs text-amber-300">رسوم المحاكاة: 0.10% لكل جانب. الانزلاق السعري غير ممثل في هذه النسخة؛ راعِ ذلك عند تقييم النتائج.</p>
             <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {[
-                ["صافي النتيجة", money(result.netPnl)],
+                ["نتيجة الصفقات المغلقة", money(result.closedNetPnl)],
+                ["الربح/الخسارة العائمة", money(result.openPnl)],
+                ["الإجمالي شامل العائم", money(result.netPnl)],
                 ["Win Rate", pct(result.winRate)],
                 ["Profit Factor", result.profitFactor === null ? "∞" : fmt(result.profitFactor, 2)],
                 ["Max Drawdown", fmt(result.maxDrawdown, 2) + " USDT"],
@@ -177,13 +169,42 @@ export default function HistoricalBacktestPage() {
                 <div key={side} className="panel backtest-side">
                   <h2 className="font-bold">{side} · نتائج الصفقات المغلقة</h2>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                    <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.count}</p></div>
-                    <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.net >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.net)}</p></div>
+                    <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.trades}</p></div>
+                    <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.netPnl >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.netPnl)}</p></div>
                     <div><p className="text-xs text-slate-400">Win Rate</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.winRate)}</p></div>
                     <div><p className="text-xs text-slate-400">Profit Factor</p><p className="mt-1 font-semibold tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</p></div>
+                    <div><p className="text-xs text-slate-400">متوسط R</p><p className="mt-1 font-semibold tabular-nums">{stats.averageR === null ? "—" : fmt(stats.averageR, 2) + "R"}</p></div>
+                    <div><p className="text-xs text-slate-400">ضرب الوقف</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.stopRate)}</p></div>
+                    <div><p className="text-xs text-slate-400">الوصول إلى TP1</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.tp1Rate)}</p></div>
                   </div>
                 </div>
               ))}
+            </section>
+
+            <section className="panel backtest-side">
+              <h2 className="font-bold">أداء أنواع الاستراتيجيات · بعد الرسوم</h2>
+              <p className="mt-1 text-xs text-slate-400">الإحصاءات للصفقات المغلقة فقط؛ الصفقة المفتوحة عند نهاية الفترة لا تدخل في النسب.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {([
+                  ["الاختراق", "breakout"],
+                  ["الارتداد", "reversal"],
+                  ["تتبع الاتجاه", "trend"],
+                  ["أخرى", "other"],
+                ] as const).map(([label, key]) => {
+                  const stats = result.performanceBySetup[key];
+                  return (
+                    <div key={key} className="rounded-xl border border-slate-700/70 p-3">
+                      <h3 className="font-semibold">{label}</h3>
+                      <p className="mt-2 text-sm">الصفقات: <strong className="tabular-nums">{stats.trades}</strong></p>
+                      <p className="mt-1 text-sm">صافي النتيجة: <strong className="tabular-nums">{money(stats.netPnl)}</strong></p>
+                      <p className="mt-1 text-sm">Win Rate: <strong className="tabular-nums">{pct(stats.winRate)}</strong></p>
+                      <p className="mt-1 text-sm">Profit Factor: <strong className="tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</strong></p>
+                      <p className="mt-1 text-sm">متوسط R: <strong className="tabular-nums">{stats.averageR === null ? "—" : fmt(stats.averageR, 2) + "R"}</strong></p>
+                      <p className="mt-1 text-sm">ضرب الوقف: <strong className="tabular-nums">{pct(stats.stopRate)}</strong></p>
+                    </div>
+                  );
+                })}
+              </div>
             </section>
 
             <section className="panel backtest-coverage">
