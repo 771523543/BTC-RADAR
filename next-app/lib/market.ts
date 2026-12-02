@@ -5,19 +5,15 @@ export const MODES = {
 } as const;
 export type TradingMode = keyof typeof MODES;
 
-export type Market = "spot" | "futures";
-export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
-export type Candle = { time: number; closeTime: number; open: number; high: number; low: number; close: number; volume: number };
-export type Level = { price: number; side: "support" | "resistance"; touches: number; timeframes: string[]; strength: string; flipped: boolean; score: number };
-export type FuturesMarketSnapshot = {
-  symbol: "BTCUSDT";
-  price: number;
-  markPrice: number;
-  fundingRate: number;
-  openInterest: number | null;
-  fetchedAt: number;
-  candles: Record<string, Candle[]>;
-};
+import type { Candle, FuturesMarketSnapshot, Interval, Level, Market } from "./market/types";
+export type { Candle, FuturesMarketSnapshot, Interval, Level, Market } from "./market/types";
+
+export const MODES = {
+  conservative: { threshold: 0.70, minDiff: 25, riskCap: 0.5, label: "حذر" },
+  balanced: { threshold: 0.60, minDiff: 15, riskCap: 1.0, label: "متوازن" },
+  scalper: { threshold: 0.55, minDiff: 10, riskCap: 1.5, label: "مضارب" },
+} as const;
+export type TradingMode = keyof typeof MODES;
 
 /**
  * Canonical REST snapshot for every BTC RADAR surface.
