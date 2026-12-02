@@ -869,4 +869,15 @@ test("reports closed-trade performance separately by side and setup without coun
   assert.equal(result.performanceBySide.SHORT.stopRate, 100);
   assert.equal(result.performanceBySide.LONG.tp1Rate, 100);
   assert.equal(result.performanceBySetup.trend.trades, 0);
+  assert.equal(result.performanceBySetup.trend.netPnl, 0);
+  assert.equal(result.performanceBySetup.trend.averageR, null);
+
+  // The third LONG is still open at the end. Its marked PnL must not leak
+  // into the closed-LONG net PnL or average-R subgroup statistics.
+  const closedLong = result.trades.find(trade =>
+    trade.side === "LONG" && trade.status !== "مفتوحة عند نهاية الاختبار"
+  );
+  assert.ok(closedLong);
+  assert.equal(result.performanceBySide.LONG.netPnl, closedLong.netPnl);
+  assert.equal(result.performanceBySide.LONG.averageR, closedLong.returnOnRisk);
 });
