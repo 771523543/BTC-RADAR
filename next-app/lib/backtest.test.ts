@@ -4,7 +4,7 @@ import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from 
 import { createInstantHistoricalSignalProvider } from "./historical-strategy";
 import { calculateLevels } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
-import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, measureCandleCompression, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -814,4 +814,19 @@ test("LONG and SHORT scores remain symmetric across rising, falling, and neutral
     assert.equal(normal.longScore, inverted.shortScore, `LONG/SHORT mismatch for slope ${slope}`);
     assert.equal(normal.shortScore, inverted.longScore, `SHORT/LONG mismatch for slope ${slope}`);
   }
+});
+
+test("measures 20-candle compression independently from support/resistance width", () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    time: i, closeTime: i + 1, open: 100, high: 101 + (i % 2) * 0.5,
+    low: 99 - (i % 2) * 0.5, close: 100, volume: 10,
+  }));
+  const measured = measureCandleCompression(rows, 4, 20);
+  assert.equal(measured.sampleSize, 20);
+  assert.equal(measured.windowRange, 3);
+  assert.equal(measured.averageCandleRange, 3);
+  assert.equal(measured.windowRangeAtr, 0.75);
+  assert.equal(measured.averageCandleRangeAtr, 0.75);
+  assert.equal(measureCandleCompression(rows.slice(0, 5), 0, 20).windowRangeAtr, null);
+  assert.equal(measureCandleCompression([], 4, 20).sampleSize, 0);
 });
