@@ -33,7 +33,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Run historical engine regression tests
-        run: npx --yes tsx --test lib/backtest.test.ts lib/trade-engine.test.ts
+        run: npx --yes tsx --test lib/backtest.test.ts lib/trade-engine.test.ts lib/market.test.ts
       - name: Download official Binance USD-M Futures daily archives
         if: github.event_name != 'pull_request'
         env:
