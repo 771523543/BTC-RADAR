@@ -894,7 +894,14 @@ test("deducts entry/exit fees and applies funding cashflow to an open position",
     capital: 10_000,
     minWarmupCandles: 50,
     fundingEvents: [{ time: rows[52].time, rate: 0.001, markPrice: 100 }],
-    getSignal: calls => calls.length ? null : longSignal,
+    getSignal: (() => {
+      let emitted = false;
+      return () => {
+        if (emitted) return null;
+        emitted = true;
+        return longSignal;
+      };
+    })(),
   });
   const trade = result.trades[0];
   const expectedFunding = -100 * qty * 0.001;
