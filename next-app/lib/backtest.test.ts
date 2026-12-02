@@ -847,7 +847,7 @@ test("reports closed-trade performance separately by side and setup without coun
     candles: rows,
     capital: 10_000,
     minWarmupCandles: 50,
-    maxHoldingCandles: 2,
+    maxHoldingCandles: 3,
     getSignal: () => {
       calls += 1;
       if (calls === 1) return { ...longSignal, setup: "reversal" };
