@@ -1,4 +1,4 @@
-import { MODES, atr as marketAtr, calculateLevels, ema as marketEma, rsi as marketRsi, type Level, type TradingMode } from "./market";
+import { MODES, atr as marketAtr, calculateLevels, ema as marketEma, rsi as marketRsi, selectStructuralTradeLevels, type Level, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 
 /** Shared decision engine used by Instant and historical walk-forward replay. */
@@ -139,6 +139,9 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const marketLevels=calculateLevels(s.marketCandles["5m"],s.marketCandles["15m"],s.marketCandles["1h"],s.marketCandles["4h"],entry,asOfTime);
  const support=marketLevels.support[0]?.price??null;
  const resistance=marketLevels.resistance[0]?.price??null;
+ // Keep nearest levels for reaction/context scoring, but use only medium/strong
+ // structural levels to constrain stop and target geometry.
+ const tradeGeometryLevels=selectStructuralTradeLevels(marketLevels.all,entry);
  const previousClosed=c.length>1?c[c.length-2]:last;
  const closedBreakCandidate=findCrossedLevel(marketLevels.all,previousClosed.close,last.close);
  const liveBreakCandidate=findCrossedLevel(marketLevels.all,last.close,entry);
@@ -400,7 +403,7 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const decisionDetails="LONG خام "+ls.totalPoints+" → نهائي "+longScore+"% (أثر الرادار "+ls.postBreakImpact+") ["+ls.parts.join("، ")+"] · SHORT خام "+ss.totalPoints+" → نهائي "+shortScore+"% (أثر الرادار "+ss.postBreakImpact+") ["+ss.parts.join("، ")+"]"+(decisionAlerts?" · "+decisionAlerts:"");
  let reason=side==="NO TRADE"?"NO TRADE — "+blockers[0]+(blockers.length>1?"؛ "+blockers.slice(1).join("؛ "):"")+" · "+decisionDetails:"إشارة "+side+" · "+selectedReasons.join("، ")+" · الدرجة "+higher+"% والفارق "+gap+" نقطة."+(decisionAlerts?" · "+decisionAlerts:"");
  const sharedLevels=side!=="NO TRADE"
-  ?buildSharedTradeLevels({direction:side,entry,atr:a,support,resistance})
+  ?buildSharedTradeLevels({direction:side,entry,atr:a,support:tradeGeometryLevels.support,resistance:tradeGeometryLevels.resistance})
   :null;
  const sl=sharedLevels?.valid?sharedLevels.stopLoss:0;
  const tp1=sharedLevels?.valid?sharedLevels.takeProfit1:0;
