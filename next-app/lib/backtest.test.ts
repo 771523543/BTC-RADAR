@@ -172,7 +172,7 @@ test("charges historical funding only after the position has opened", () => {
   assert.ok(result.fundingNetPnl < 0);
 });
 
-test("blocks resistance rejection and resistance sweep evidence below support", () => {
+test("scores a confirmed rejection at a flipped support now acting as resistance", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: true,
     priceAboveResistance: false,
@@ -184,8 +184,8 @@ test("blocks resistance rejection and resistance sweep evidence below support", 
     resistanceSweep: true,
   });
   assert.equal(evidence.support, false);
-  assert.equal(evidence.resistance, false);
-  assert.equal(evidence.resistanceSweep, false);
+  assert.equal(evidence.resistance, true);
+  assert.equal(evidence.resistanceSweep, true);
 });
 
 test("allows only a support sweep as directional level evidence below support", () => {
@@ -205,21 +205,36 @@ test("allows only a support sweep as directional level evidence below support", 
   assert.equal(evidence.resistanceSweep, false);
 });
 
-test("blocks support-side evidence above resistance except a resistance sweep", () => {
+test("scores a confirmed bounce at a flipped resistance now acting as support", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: false,
     priceAboveResistance: true,
     nearSupport: true,
     nearResistance: true,
     supportBounce: true,
-    resistanceRejection: true,
+    resistanceRejection: false,
     supportSweep: true,
-    resistanceSweep: true,
+    resistanceSweep: false,
+  });
+  assert.equal(evidence.support, true);
+  assert.equal(evidence.resistance, false);
+  assert.equal(evidence.supportSweep, true);
+  assert.equal(evidence.resistanceSweep, false);
+});
+
+test("does not award directional evidence for proximity without a confirmed reaction", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: false,
+    priceAboveResistance: false,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: false,
+    resistanceRejection: false,
+    supportSweep: false,
+    resistanceSweep: false,
   });
   assert.equal(evidence.support, false);
-  assert.equal(evidence.resistance, true);
-  assert.equal(evidence.supportSweep, false);
-  assert.equal(evidence.resistanceSweep, true);
+  assert.equal(evidence.resistance, false);
 });
 
 test("keeps normal support and resistance evidence inside the range", () => {
