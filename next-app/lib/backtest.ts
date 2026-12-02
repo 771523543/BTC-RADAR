@@ -113,6 +113,25 @@ export type HistoricalSignalProvider = (
   executionPrice: number,
 ) => BacktestSignal | null;
 
+function summarizePerformance(trades: readonly BacktestTrade[]): BacktestPerformanceSlice {
+  const closed = trades.filter(trade => trade.status !== "مفتوحة عند نهاية الاختبار");
+  const wins = closed.filter(trade => trade.netPnl > 0);
+  const losses = closed.filter(trade => trade.netPnl <= 0);
+  const grossProfit = wins.reduce((sum, trade) => sum + trade.netPnl, 0);
+  const grossLoss = Math.abs(losses.reduce((sum, trade) => sum + trade.netPnl, 0));
+  return {
+    trades: closed.length,
+    wins: wins.length,
+    losses: losses.length,
+    winRate: closed.length ? wins.length / closed.length * 100 : null,
+    profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
+    netPnl: closed.reduce((sum, trade) => sum + trade.netPnl, 0),
+    averageR: closed.length ? closed.reduce((sum, trade) => sum + trade.returnOnRisk, 0) / closed.length : null,
+    stopRate: closed.length ? closed.filter(trade => trade.status === "ضرب الوقف SL ❌").length / closed.length * 100 : null,
+    tp1Rate: closed.length ? closed.filter(trade => trade.tp1Hit).length / closed.length * 100 : null,
+  };
+}
+
 /**
  * Walk-forward trade simulator.
  *
