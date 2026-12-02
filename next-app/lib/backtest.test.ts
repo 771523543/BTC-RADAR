@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
+import { calculateLevels } from "./market";
 import { analyze, findCrossedLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
@@ -22,6 +23,55 @@ const longSignal: BacktestSignal = {
   takeProfit2: 102,
   riskPercent: 0.5,
 };
+
+test("returns the five nearest closed support and resistance zones from an 80-candle window", () => {
+  const interval = 15 * 60_000;
+  const rows = Array.from({ length: 81 }, (_, i) => {
+    const close = 100 + Math.sin(i * 0.45) * 2;
+    const open = 100 + Math.sin((i - 1) * 0.45) * 2;
+    return {
+      time: i * interval,
+      closeTime: (i + 1) * interval - 1,
+      open,
+      high: Math.max(open, close) + 0.3,
+      low: Math.min(open, close) - 0.3,
+      close,
+      volume: 100 + (i % 7) * 5,
+    };
+  });
+  // The last candle is deliberately still open at asOfTime and must be excluded.
+  const asOfTime = 80 * interval + 1;
+  const levels = calculateLevels(rows, rows, rows, rows, 100, asOfTime);
+
+  assert.ok(levels.support.length > 0);
+  assert.ok(levels.resistance.length > 0);
+  assert.ok(levels.support.length <= 5);
+  assert.ok(levels.resistance.length <= 5);
+  assert.ok(levels.support.every(level => level.price < 100));
+  assert.ok(levels.resistance.every(level => level.price > 100));
+  assert.ok(levels.support.every((level, i, all) => i === 0 || all[i - 1].price > level.price));
+  assert.ok(levels.resistance.every((level, i, all) => i === 0 || all[i - 1].price < level.price));
+  assert.ok([...levels.support, ...levels.resistance].every(level => level.timeframes.length === 4));
+});
+
+test("recognizes a broken resistance as current support and preserves its original pivot identity", () => {
+  const interval = 15 * 60_000;
+  const rows = Array.from({ length: 80 }, (_, i) => {
+    const close = 100 + Math.sin(i * 0.45) * 2;
+    const open = 100 + Math.sin((i - 1) * 0.45) * 2;
+    return {
+      time: i * interval,
+      closeTime: (i + 1) * interval - 1,
+      open,
+      high: Math.max(open, close) + 0.3,
+      low: Math.min(open, close) - 0.3,
+      close,
+      volume: 100,
+    };
+  });
+  const levels = calculateLevels(rows, rows, rows, rows, 103, 81 * interval);
+  assert.ok(levels.support.some(level => level.side === "resistance" && level.flipped));
+});
 
 test("rejects malformed OHLC candles before simulation", () => {
   const rows = candles(52, { 12: { open: 101, high: 100.5 } });
