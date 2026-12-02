@@ -885,7 +885,7 @@ test("reports closed-trade performance separately by side and setup without coun
 
 test("deducts entry/exit fees and applies funding cashflow to an open position", () => {
   const rows = candles(53, {
-    52: { high: 102.5, low: 100.5, close: 102.2 },
+    52: { high: 102.5, low: 99.5, close: 102.2 },
   });
   const entry = rows[51].open;
   const qty = 50 / (Math.abs(entry - 99) + (entry + 99) * 0.001);
