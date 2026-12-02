@@ -919,3 +919,41 @@ test("deducts entry/exit fees and applies funding cashflow to an open position",
   assert.ok(Math.abs(trade.netPnl - (expectedGross - expectedFees + expectedFunding)) < 1e-8);
   assert.ok(trade.netPnl < expectedGross);
 });
+
+
+test("charges fees on both partial exits and preserves funding when TP1 is followed by a stop", () => {
+  const rows = candles(54, {
+    52: { high: 101.5, low: 99.5, close: 101.2 },
+    53: { high: 101.5, low: 98.5, close: 100 },
+  });
+  const entry = rows[51].open;
+  const qty = 50 / (Math.abs(entry - 99) + (entry + 99) * 0.001);
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    maxHoldingCandles: 10,
+    fundingEvents: [{ time: rows[52].time, rate: 0.001, markPrice: 100 }],
+    getSignal: (() => {
+      let emitted = false;
+      return () => {
+        if (emitted) return null;
+        emitted = true;
+        return longSignal;
+      };
+    })(),
+  });
+
+  const trade = result.trades[0];
+  const halfQty = qty * 0.5;
+  const expectedGross = (101 - entry) * halfQty + (99 - entry) * halfQty;
+  const expectedFees = (entry + 101) * halfQty * 0.001 +
+    (entry + 99) * halfQty * 0.001;
+  const expectedFunding = -100 * qty * 0.001;
+
+  assert.equal(trade.status, "ضرب الوقف SL ❌");
+  assert.equal(trade.tp1Hit, true);
+  assert.equal(result.closedTrades, 1);
+  assert.ok(Math.abs(trade.fundingPnl - expectedFunding) < 1e-8);
+  assert.ok(Math.abs(trade.netPnl - (expectedGross - expectedFees + expectedFunding)) < 1e-8);
+});
