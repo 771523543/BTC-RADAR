@@ -85,21 +85,8 @@ export default function HistoricalBacktestPage() {
     }
   };
 
-  const sideStats = (side: "LONG" | "SHORT") => {
-    const rows = (result?.trades ?? []).filter(t => t.side === side && t.status !== "مفتوحة عند نهاية الاختبار");
-    const wins = rows.filter(t => t.netPnl > 0);
-    const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
-    const grossLoss = Math.abs(rows.filter(t => t.netPnl <= 0).reduce((sum, t) => sum + t.netPnl, 0));
-    const net = rows.reduce((sum, t) => sum + t.netPnl, 0);
-    return {
-      count: rows.length,
-      net,
-      winRate: rows.length ? wins.length / rows.length * 100 : null,
-      profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
-    };
-  };
-  const longStats = sideStats("LONG");
-  const shortStats = sideStats("SHORT");
+  const longStats = result?.performanceBySide.LONG;
+  const shortStats = result?.performanceBySide.SHORT;
 
   return (
     <main className="backtest-page min-h-screen">
@@ -181,9 +168,38 @@ export default function HistoricalBacktestPage() {
                     <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.net >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.net)}</p></div>
                     <div><p className="text-xs text-slate-400">Win Rate</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.winRate)}</p></div>
                     <div><p className="text-xs text-slate-400">Profit Factor</p><p className="mt-1 font-semibold tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</p></div>
+                    <div><p className="text-xs text-slate-400">متوسط R</p><p className="mt-1 font-semibold tabular-nums">{stats.averageR === null ? "—" : fmt(stats.averageR, 2) + "R"}</p></div>
+                    <div><p className="text-xs text-slate-400">ضرب الوقف</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.stopRate)}</p></div>
+                    <div><p className="text-xs text-slate-400">الوصول إلى TP1</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.tp1Rate)}</p></div>
                   </div>
                 </div>
               ))}
+            </section>
+
+            <section className="panel backtest-side">
+              <h2 className="font-bold">أداء أنواع الاستراتيجيات · بعد الرسوم</h2>
+              <p className="mt-1 text-xs text-slate-400">الإحصاءات للصفقات المغلقة فقط؛ الصفقة المفتوحة عند نهاية الفترة لا تدخل في النسب.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {([
+                  ["الاختراق", "breakout"],
+                  ["الارتداد", "reversal"],
+                  ["تتبع الاتجاه", "trend"],
+                  ["أخرى", "other"],
+                ] as const).map(([label, key]) => {
+                  const stats = result.performanceBySetup[key];
+                  return (
+                    <div key={key} className="rounded-xl border border-slate-700/70 p-3">
+                      <h3 className="font-semibold">{label}</h3>
+                      <p className="mt-2 text-sm">الصفقات: <strong className="tabular-nums">{stats.trades}</strong></p>
+                      <p className="mt-1 text-sm">صافي النتيجة: <strong className="tabular-nums">{money(stats.netPnl)}</strong></p>
+                      <p className="mt-1 text-sm">Win Rate: <strong className="tabular-nums">{pct(stats.winRate)}</strong></p>
+                      <p className="mt-1 text-sm">Profit Factor: <strong className="tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</strong></p>
+                      <p className="mt-1 text-sm">متوسط R: <strong className="tabular-nums">{stats.averageR === null ? "—" : fmt(stats.averageR, 2) + "R"}</strong></p>
+                      <p className="mt-1 text-sm">ضرب الوقف: <strong className="tabular-nums">{pct(stats.stopRate)}</strong></p>
+                    </div>
+                  );
+                })}
+              </div>
             </section>
 
             <section className="panel backtest-coverage">
