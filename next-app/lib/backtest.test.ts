@@ -881,3 +881,31 @@ test("reports closed-trade performance separately by side and setup without coun
   assert.equal(result.performanceBySide.LONG.netPnl, closedLong.netPnl);
   assert.equal(result.performanceBySide.LONG.averageR, closedLong.returnOnRisk);
 });
+
+
+test("deducts entry/exit fees and applies funding cashflow to an open position", () => {
+  const rows = candles(53, {
+    52: { high: 102.5, low: 100.5, close: 102.2 },
+  });
+  const entry = rows[51].open;
+  const qty = 50 / (Math.abs(entry - 99) + (entry + 99) * 0.001);
+  const result = runHistoricalBacktest({
+    candles: rows,
+    capital: 10_000,
+    minWarmupCandles: 50,
+    fundingEvents: [{ time: rows[52].time, rate: 0.001, markPrice: 100 }],
+    getSignal: calls => calls.length ? null : longSignal,
+  });
+  const trade = result.trades[0];
+  const expectedFunding = -100 * qty * 0.001;
+  const expectedFees = (entry + 101) * (qty * 0.5) * 0.001 +
+    (entry + 102) * (qty * 0.5) * 0.001;
+  const expectedGross = (101 - entry) * (qty * 0.5) +
+    (102 - entry) * (qty * 0.5);
+
+  assert.equal(result.feeRatePerSide, 0.001);
+  assert.equal(result.fundingNetPnl, trade.fundingPnl);
+  assert.ok(Math.abs(trade.fundingPnl - expectedFunding) < 1e-8);
+  assert.ok(Math.abs(trade.netPnl - (expectedGross - expectedFees + expectedFunding)) < 1e-8);
+  assert.ok(trade.netPnl < expectedGross);
+});
