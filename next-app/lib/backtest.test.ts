@@ -834,10 +834,10 @@ test("measures 20-candle compression independently from support/resistance width
 
 test("reports closed-trade performance separately by side and setup without counting open positions", () => {
   const rows = candles(56, {
-    // The entry executes at candle 51 open, so candle 52 is the first candle
-    // allowed to resolve the LONG trade: TP1 first, then TP2.
+    // The entry executes at candle 51 open. Candle 52 reaches TP1;
+    // candle 53 then reaches the stop after the partial target.
     52: { high: 101.5, low: 99.5, close: 101.2 },
-    53: { high: 102.5, low: 99.5, close: 101 },
+    53: { high: 101.5, low: 98.5, close: 100 },
     // The SHORT executes at candle 54 open; both boundaries are crossed,
     // and the simulator conservatively prioritizes the stop.
     54: { high: 102.5, low: 98.5, close: 100 },
