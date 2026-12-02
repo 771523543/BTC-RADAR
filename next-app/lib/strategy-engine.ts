@@ -40,6 +40,10 @@ export type EntryTriggerInput={levelReaction:boolean;breakConfirmed:boolean;rete
 export function hasDirectionalEntryTrigger(input:EntryTriggerInput){
  return input.levelReaction||input.breakConfirmed||input.retestConfirmed||input.patternConfirmed;
 }
+/** Prevent a completed but stale level reaction from authorizing a late chase. */
+export function isPriceNearLevel(price:number,level:number,maxDistance:number){
+ return Number.isFinite(price)&&Number.isFinite(level)&&Number.isFinite(maxDistance)&&maxDistance>=0&&Math.abs(price-level)<=maxDistance;
+}
 export type CrossedLevel={type:BreakType;level:number};
 /** Find a real pivot level crossed between two consecutive prices.
  * Pivot identity comes from marketLevels.all, never from nearest-above/below display lists.
@@ -152,11 +156,16 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  // and was incorrectly turning ordinary proximity into a confirmed bounce/rejection.
  const levelTouchBuffer=Math.max(a*.12,entry*.00025);
  const levelCloseBuffer=Math.max(a*.05,entry*.0001);
- const supportBounce=support!==null&&entry>=support&&last.low<=support+levelTouchBuffer&&last.low>=support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
- const resistanceRejection=resistance!==null&&entry<=resistance&&last.high>=resistance-levelTouchBuffer&&last.high<=resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
+ // A reaction candle is only actionable while live price remains close to its level.
+ // This prevents a completed bounce/rejection from becoming a late chase several candles later.
+ const reactionMaxDistance=Math.max(a*.35,entry*.0008);
+ const supportReactionNear=support!==null&&isPriceNearLevel(entry,support,reactionMaxDistance);
+ const resistanceReactionNear=resistance!==null&&isPriceNearLevel(entry,resistance,reactionMaxDistance);
+ const supportBounce=support!==null&&supportReactionNear&&entry>=support&&last.low<=support+levelTouchBuffer&&last.low>=support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
+ const resistanceRejection=resistance!==null&&resistanceReactionNear&&entry<=resistance&&last.high>=resistance-levelTouchBuffer&&last.high<=resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
  const priceBelowSupport=brokenSupport!==null,priceAboveResistance=brokenResistance!==null;
- const supportSweep=support!==null&&entry>=support&&last.low<support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
- const resistanceSweep=resistance!==null&&entry<=resistance&&last.high>resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
+ const supportSweep=support!==null&&supportReactionNear&&entry>=support&&last.low<support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
+ const resistanceSweep=resistance!==null&&resistanceReactionNear&&entry<=resistance&&last.high>resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
  const levelEvidence=resolveLevelEvidence({priceBelowSupport,priceAboveResistance,nearSupport,nearResistance,supportBounce,resistanceRejection,supportSweep,resistanceSweep});
  const supportSweepEvidence=levelEvidence.supportSweep,resistanceSweepEvidence=levelEvidence.resistanceSweep;
  const supportEvidence=levelEvidence.support,resistanceEvidence=levelEvidence.resistance;
@@ -258,8 +267,9 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const breakStatus:BreakStatus|null=activeBreak?tracker.status:null;
  const breakLevel=activeBreak?tracker.level:null;
  const breakDetail=tracker.detail||"لا يوجد كسر أو اختراق مرجعي قيد المتابعة.";
- const retestLong=activeBreak&&tracker.type==="BROKEN_RESISTANCE"&&(tracker.status==="retest-confirmed"||tracker.status==="retest-bounce");
- const retestShort=activeBreak&&tracker.type==="BROKEN_SUPPORT"&&(tracker.status==="retest-confirmed"||tracker.status==="retest-rejection");
+ const retestNear=activeBreak&&tracker.level!==null&&isPriceNearLevel(entry,tracker.level,buffer);
+ const retestLong=activeBreak&&retestNear&&tracker.type==="BROKEN_RESISTANCE"&&entry>tracker.level!&&(tracker.status==="retest-confirmed"||tracker.status==="retest-bounce");
+ const retestShort=activeBreak&&retestNear&&tracker.type==="BROKEN_SUPPORT"&&entry<tracker.level!&&(tracker.status==="retest-confirmed"||tracker.status==="retest-rejection");
  const retestLongPending=activeBreak&&tracker.type==="BROKEN_RESISTANCE"&&tracker.status==="retest";
  const retestShortPending=activeBreak&&tracker.type==="BROKEN_SUPPORT"&&tracker.status==="retest";
  const breakImpactLong=retestLong?20:retestLongPending?4:0,breakImpactShort=retestShort?20:retestShortPending?4:0;
