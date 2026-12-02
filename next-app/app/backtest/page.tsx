@@ -165,8 +165,8 @@ export default function HistoricalBacktestPage() {
                 <div key={side} className="panel backtest-side">
                   <h2 className="font-bold">{side} · نتائج الصفقات المغلقة</h2>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                    <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.count}</p></div>
-                    <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.net >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.net)}</p></div>
+                    <div><p className="text-xs text-slate-400">عدد الصفقات</p><p className="mt-1 text-lg font-bold tabular-nums">{stats.trades}</p></div>
+                    <div><p className="text-xs text-slate-400">صافي الربح</p><p className={"mt-1 text-lg font-bold tabular-nums " + (stats.netPnl >= 0 ? "text-emerald-300" : "text-rose-300")}>{money(stats.netPnl)}</p></div>
                     <div><p className="text-xs text-slate-400">Win Rate</p><p className="mt-1 font-semibold tabular-nums">{pct(stats.winRate)}</p></div>
                     <div><p className="text-xs text-slate-400">Profit Factor</p><p className="mt-1 font-semibold tabular-nums">{stats.profitFactor === null ? "∞" : fmt(stats.profitFactor, 2)}</p></div>
                     <div><p className="text-xs text-slate-400">متوسط R</p><p className="mt-1 font-semibold tabular-nums">{stats.averageR === null ? "—" : fmt(stats.averageR, 2) + "R"}</p></div>
