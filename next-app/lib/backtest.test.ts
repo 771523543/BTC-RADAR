@@ -42,13 +42,15 @@ test("returns the five nearest closed support and resistance zones from an 80-ca
   const interval = 15 * 60_000;
   const rows = Array.from({ length: 81 }, (_, i) => {
     const close = 100 + Math.sin(i * 0.45) * 2;
-    const open = 100 + Math.sin((i - 1) * 0.45) * 2;
+    // Keep each candle's body neutral so adjacent bars do not duplicate
+    // the prior close as the next open and flatten the pivot highs/lows.
+    const open = close;
     return {
       time: i * interval,
       closeTime: (i + 1) * interval - 1,
       open,
-      high: Math.max(open, close) + 0.3,
-      low: Math.min(open, close) - 0.3,
+      high: close + 0.3,
+      low: close - 0.3,
       close,
       volume: 100 + (i % 7) * 5,
     };
@@ -72,13 +74,15 @@ test("recognizes a broken resistance as current support and preserves its origin
   const interval = 15 * 60_000;
   const rows = Array.from({ length: 80 }, (_, i) => {
     const close = 100 + Math.sin(i * 0.45) * 2;
-    const open = 100 + Math.sin((i - 1) * 0.45) * 2;
+    // Keep each candle's body neutral so adjacent bars do not duplicate
+    // the prior close as the next open and flatten the pivot highs/lows.
+    const open = close;
     return {
       time: i * interval,
       closeTime: (i + 1) * interval - 1,
       open,
-      high: Math.max(open, close) + 0.3,
-      low: Math.min(open, close) - 0.3,
+      high: close + 0.3,
+      low: close - 0.3,
       close,
       volume: 100,
     };
