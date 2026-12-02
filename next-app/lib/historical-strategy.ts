@@ -1,4 +1,4 @@
-import { calculateLevels, ema as marketEma, type TradingMode } from "./market";
+import { calculateLevels, ema as marketEma, selectStructuralTradeLevels, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 import { runHistoricalBacktest, type BacktestResult, type BacktestSignal, type HistoricalSignalProvider } from "./backtest";
 import { analyze, measureCandleCompression, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
@@ -171,6 +171,9 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     );
     const supportLevel = levelSnapshot.support[0] ?? null;
     const resistanceLevel = levelSnapshot.resistance[0] ?? null;
+    // Match Instant's live trade geometry: weak watch-only pivots are context,
+    // never the structural invalidation/target levels used to approve a trade.
+    const structuralLevels = selectStructuralTradeLevels(levelSnapshot.all, executionPrice);
     // Compare the nearest opposing pivot with the nearest medium/strong
     // opposing pivot. This is an offline sensitivity diagnostic only.
     const strongerOpposingLevel = candidateSide === "LONG"
@@ -180,8 +183,8 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       direction: candidateSide,
       entry: executionPrice,
       atr: plan.atr,
-      support: candidateSide === "LONG" ? plan.support : strongerOpposingLevel.price,
-      resistance: candidateSide === "LONG" ? strongerOpposingLevel.price : plan.resistance,
+      support: structuralLevels.support,
+      resistance: structuralLevels.resistance,
     }) : null;
     // Measure SL/TP geometry for the stronger directional candidate even when
     // a separate market blocker (chop, liquidity, score gap) rejects entry.
@@ -190,8 +193,8 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       direction: proposedDecision === "NO TRADE" ? candidateSide : proposedDecision,
       entry: executionPrice,
       atr: plan.atr,
-      support: plan.support,
-      resistance: plan.resistance,
+      support: structuralLevels.support,
+      resistance: structuralLevels.resistance,
     });
     const levels = proposedDecision === "NO TRADE" ? null : candidateLevels;
     const invalidTradePlan = proposedDecision !== "NO TRADE" && !levels?.valid;
