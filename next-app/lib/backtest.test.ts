@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
-import { analyze, findCrossedLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { calculateLevels } from "./market";
+import { buildSharedTradeLevels } from "./trade-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -22,6 +24,73 @@ const longSignal: BacktestSignal = {
   takeProfit2: 102,
   riskPercent: 0.5,
 };
+
+test("does not activate LONG or SHORT from scores or level proximity without a completed trigger", () => {
+  const proximityOnly = {
+    levelReaction: false,
+    breakConfirmed: false,
+    retestConfirmed: false,
+    patternConfirmed: false,
+  };
+  assert.equal(hasDirectionalEntryTrigger(proximityOnly), false);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, levelReaction: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, breakConfirmed: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, retestConfirmed: true }), true);
+  assert.equal(hasDirectionalEntryTrigger({ ...proximityOnly, patternConfirmed: true }), true);
+});
+
+test("returns the five nearest closed support and resistance zones from an 80-candle window", () => {
+  const interval = 15 * 60_000;
+  const rows = Array.from({ length: 81 }, (_, i) => {
+    const close = 100 + Math.sin(i * 0.45) * 2;
+    // Keep each candle's body neutral so adjacent bars do not duplicate
+    // the prior close as the next open and flatten the pivot highs/lows.
+    const open = close;
+    return {
+      time: i * interval,
+      closeTime: (i + 1) * interval - 1,
+      open,
+      high: close + 0.3,
+      low: close - 0.3,
+      close,
+      volume: 100 + (i % 7) * 5,
+    };
+  });
+  // The last candle is deliberately still open at asOfTime and must be excluded.
+  const asOfTime = 80 * interval + 1;
+  const levels = calculateLevels(rows, rows, rows, rows, 100, asOfTime);
+
+  assert.ok(levels.support.length > 0);
+  assert.ok(levels.resistance.length > 0);
+  assert.ok(levels.support.length <= 5);
+  assert.ok(levels.resistance.length <= 5);
+  assert.ok(levels.support.every(level => level.price < 100));
+  assert.ok(levels.resistance.every(level => level.price > 100));
+  assert.ok(levels.support.every((level, i, all) => i === 0 || all[i - 1].price > level.price));
+  assert.ok(levels.resistance.every((level, i, all) => i === 0 || all[i - 1].price < level.price));
+  assert.ok([...levels.support, ...levels.resistance].every(level => level.timeframes.length === 4));
+});
+
+test("recognizes a broken resistance as current support and preserves its original pivot identity", () => {
+  const interval = 15 * 60_000;
+  const rows = Array.from({ length: 80 }, (_, i) => {
+    const close = 100 + Math.sin(i * 0.45) * 2;
+    // Keep each candle's body neutral so adjacent bars do not duplicate
+    // the prior close as the next open and flatten the pivot highs/lows.
+    const open = close;
+    return {
+      time: i * interval,
+      closeTime: (i + 1) * interval - 1,
+      open,
+      high: close + 0.3,
+      low: close - 0.3,
+      close,
+      volume: 100,
+    };
+  });
+  const levels = calculateLevels(rows, rows, rows, rows, 103, 81 * interval);
+  assert.ok(levels.support.some(level => level.side === "resistance" && level.flipped));
+});
 
 test("rejects malformed OHLC candles before simulation", () => {
   const rows = candles(52, { 12: { open: 101, high: 100.5 } });
@@ -172,7 +241,7 @@ test("charges historical funding only after the position has opened", () => {
   assert.ok(result.fundingNetPnl < 0);
 });
 
-test("blocks resistance rejection and resistance sweep evidence below support", () => {
+test("scores a confirmed rejection at a flipped support now acting as resistance", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: true,
     priceAboveResistance: false,
@@ -184,20 +253,20 @@ test("blocks resistance rejection and resistance sweep evidence below support", 
     resistanceSweep: true,
   });
   assert.equal(evidence.support, false);
-  assert.equal(evidence.resistance, false);
-  assert.equal(evidence.resistanceSweep, false);
+  assert.equal(evidence.resistance, true);
+  assert.equal(evidence.resistanceSweep, true);
 });
 
-test("allows only a support sweep as directional level evidence below support", () => {
+test("does not mix resistance evidence into a support-side sweep", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: true,
     priceAboveResistance: false,
     nearSupport: true,
     nearResistance: true,
-    supportBounce: true,
-    resistanceRejection: true,
+    supportBounce: false,
+    resistanceRejection: false,
     supportSweep: true,
-    resistanceSweep: true,
+    resistanceSweep: false,
   });
   assert.equal(evidence.support, true);
   assert.equal(evidence.resistance, false);
@@ -205,21 +274,36 @@ test("allows only a support sweep as directional level evidence below support", 
   assert.equal(evidence.resistanceSweep, false);
 });
 
-test("blocks support-side evidence above resistance except a resistance sweep", () => {
+test("scores a confirmed bounce at a flipped resistance now acting as support", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: false,
     priceAboveResistance: true,
     nearSupport: true,
     nearResistance: true,
     supportBounce: true,
-    resistanceRejection: true,
+    resistanceRejection: false,
     supportSweep: true,
-    resistanceSweep: true,
+    resistanceSweep: false,
+  });
+  assert.equal(evidence.support, true);
+  assert.equal(evidence.resistance, false);
+  assert.equal(evidence.supportSweep, true);
+  assert.equal(evidence.resistanceSweep, false);
+});
+
+test("does not award directional evidence for proximity without a confirmed reaction", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: false,
+    priceAboveResistance: false,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: false,
+    resistanceRejection: false,
+    supportSweep: false,
+    resistanceSweep: false,
   });
   assert.equal(evidence.support, false);
-  assert.equal(evidence.resistance, true);
-  assert.equal(evidence.supportSweep, false);
-  assert.equal(evidence.resistanceSweep, true);
+  assert.equal(evidence.resistance, false);
 });
 
 test("keeps normal support and resistance evidence inside the range", () => {
@@ -401,4 +485,62 @@ test("uses the pattern signal candle volume, not the later confirmation candle v
   assert.equal(lowSignalVolume.status, "confirmed");
   assert.equal(lowSignalVolume.volumeConfirmed, false);
   assert.equal(lowSignalVolume.score, 9 * 0.65);
+});
+
+
+test("builds LONG and SHORT trade plans from the same directional S/R geometry", () => {
+  const long = buildSharedTradeLevels({
+    direction: "LONG", entry: 100, atr: 1, support: 99.5, resistance: 104,
+  });
+  assert.equal(long.valid, true);
+  assert.ok(long.stopLoss < long.entry);
+  assert.ok(long.takeProfit1 > long.entry);
+  assert.ok(long.takeProfit2 > long.takeProfit1);
+  assert.ok(long.rewardRiskRatio >= 1.5);
+
+  const short = buildSharedTradeLevels({
+    direction: "SHORT", entry: 100, atr: 1, support: 96, resistance: 100.5,
+  });
+  assert.equal(short.valid, true);
+  assert.ok(short.stopLoss > short.entry);
+  assert.ok(short.takeProfit1 < short.entry);
+  assert.ok(short.takeProfit2 < short.takeProfit1);
+  assert.ok(short.rewardRiskRatio >= 1.5);
+});
+
+test("rejects LONG and SHORT plans when the nearest opposing zone leaves insufficient net reward", () => {
+  const long = buildSharedTradeLevels({
+    direction: "LONG", entry: 100, atr: 1, support: 99.5, resistance: 101,
+  });
+  const short = buildSharedTradeLevels({
+    direction: "SHORT", entry: 100, atr: 1, support: 99, resistance: 100.5,
+  });
+  assert.equal(long.valid, false);
+  assert.equal(short.valid, false);
+  assert.match(long.reason, /الحد الأدنى للعائد/);
+  assert.match(short.reason, /الحد الأدنى للعائد/);
+});
+
+
+test("rejects stale breakout entries after price extends away from the broken level", () => {
+  assert.equal(isFreshBreakEntry(101, 100, "LONG", 1.5), true);
+  assert.equal(isFreshBreakEntry(103, 100, "LONG", 1.5), false);
+  assert.equal(isFreshBreakEntry(99, 100, "SHORT", 1.5), true);
+  assert.equal(isFreshBreakEntry(97, 100, "SHORT", 1.5), false);
+  assert.equal(isFreshBreakEntry(100, 100, "LONG", 1.5), false);
+  assert.equal(isFreshBreakEntry(101, 100, "SHORT", 1.5), false);
+});
+
+test("blocks stale LONG/SHORT level reactions after price has moved away", () => {
+  const maxDistance = 25;
+  assert.equal(isPriceNearLevel(10010, 10000, maxDistance), true);
+  assert.equal(isPriceNearLevel(10040, 10000, maxDistance), false);
+  assert.equal(isPriceNearLevel(9990, 10000, maxDistance), true);
+  assert.equal(isPriceNearLevel(9960, 10000, maxDistance), false);
+});
+
+test("does not treat invalid or negative proximity bounds as a fresh level reaction", () => {
+  assert.equal(isPriceNearLevel(Number.NaN, 100, 2), false);
+  assert.equal(isPriceNearLevel(100, Number.NaN, 2), false);
+  assert.equal(isPriceNearLevel(100, 100, -1), false);
 });

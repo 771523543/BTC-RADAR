@@ -169,7 +169,7 @@ export function atr(candles: Candle[], period = 14): number {
 function frameLevels(candles: Candle[], frame: string, tolerance: number, asOfTime = Date.now()): Level[] {
   const c = candles
     .filter(x => Number.isFinite(x.open) && Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.close) && x.closeTime < asOfTime)
-    .slice(-240);
+    .slice(-80);
   if (c.length < 25) return [];
 
   // Confirm pivots only after two candles have formed on both sides.
@@ -244,7 +244,7 @@ function frameLevels(candles: Candle[], frame: string, tolerance: number, asOfTi
   return result;
 }
 export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: Candle[], price: number, asOfTime = Date.now()) {
-  const closed = (items: Candle[]) => items.filter(x => x.closeTime < asOfTime).slice(-240);
+  const closed = (items: Candle[]) => items.filter(x => x.closeTime < asOfTime).slice(-80);
   const baseAtr = atr(closed(m15));
   // Use a separate volatility tolerance for each timeframe, then require a
   // tighter price match before calling pivots the same shared level.

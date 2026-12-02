@@ -1,4 +1,4 @@
-import { MODES, atr as marketAtr, calculateLevels, ema as marketEma, rsi as marketRsi, type TradingMode } from "./market";
+import { MODES, atr as marketAtr, calculateLevels, ema as marketEma, rsi as marketRsi, type Level, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 
 /** Shared decision engine used by Instant and historical walk-forward replay. */
@@ -24,11 +24,29 @@ export type Pattern={name:string;nameAr:string;kind:"bull"|"bear"|"neutral";scor
 export type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number};
 export type LevelEvidenceInput={priceBelowSupport:boolean;priceAboveResistance:boolean;nearSupport:boolean;nearResistance:boolean;supportBounce:boolean;resistanceRejection:boolean;supportSweep:boolean;resistanceSweep:boolean};
 export function resolveLevelEvidence(input:LevelEvidenceInput){
- const supportSweep=!input.priceAboveResistance&&input.supportSweep;
- const resistanceSweep=!input.priceBelowSupport&&input.resistanceSweep;
- const support=input.priceAboveResistance?false:input.priceBelowSupport?supportSweep:input.nearSupport||input.supportBounce||supportSweep;
- const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.nearResistance||input.resistanceRejection||resistanceSweep;
+ // Use the current price-relative S/R zones supplied by the caller.
+ // A previously broken resistance can become support, and a broken support can become resistance.
+ // An older break elsewhere must not suppress a valid reaction at the nearest current zone.
+ const supportSweep=input.supportSweep;
+ const resistanceSweep=input.resistanceSweep;
+ // Proximity is context only: it must never award directional LONG/SHORT points.
+ // A level becomes directional evidence only after a confirmed bounce/rejection or sweep.
+ const support=input.supportBounce||supportSweep;
+ const resistance=input.resistanceRejection||resistanceSweep;
  return{support,resistance,supportSweep,resistanceSweep};
+}
+export type EntryTriggerInput={levelReaction:boolean;breakConfirmed:boolean;retestConfirmed:boolean;patternConfirmed:boolean};
+/** A directional score is not enough: every entry needs at least one completed trigger. */
+export function hasDirectionalEntryTrigger(input:EntryTriggerInput){
+ return input.levelReaction||input.breakConfirmed||input.retestConfirmed||input.patternConfirmed;
+}
+/** Prevent a completed but stale level reaction from authorizing a late chase. */
+export function isPriceNearLevel(price:number,level:number,maxDistance:number){
+ return Number.isFinite(price)&&Number.isFinite(level)&&Number.isFinite(maxDistance)&&maxDistance>=0&&Math.abs(price-level)<=maxDistance;
+}
+/** A confirmed break is actionable only while price remains near the broken level and on its new side. */
+export function isFreshBreakEntry(price:number,level:number,direction:"LONG"|"SHORT",maxDistance:number){
+ return isPriceNearLevel(price,level,maxDistance)&&(direction==="LONG"?price>level:price<level);
 }
 export type CrossedLevel={type:BreakType;level:number};
 /** Find a real pivot level crossed between two consecutive prices.
@@ -106,7 +124,7 @@ export function pattern(c:C[],ctx:PatternContext):Pattern{
 }
 export type FinalSignalMetrics={schema:string;core:{longPct:number;shortPct:number;gapPoints:number;activation:{minimumScore:number;minimumGapPoints:number;passed:boolean}};readinessPct:number;contextPct:number;flowBreakPct:number;rrScorePct:number;rewardRiskRatio:number;riskPercent:number;decision:string;explanation:string;inputs:{closedCandles:number;liveC0Available:boolean;trend4h:string;trend1h:string;volumeRatio:number;oiDelta:number|null;funding:number|null;postBreakStatus:string;postBreakQuality:number;support:number|null;resistance:number|null}};
 export type Evaluation={decision:Side;longPct:number;shortPct:number;gapPoints:number;minimumScore:number;minimumGapPoints:number;mode:TradingMode;riskPercent:number;entry:number;sl:number;tp1:number;tp2:number;riskDistance:number;rewardRiskRatio:number;activationPassed:boolean};
-export type Plan={evaluation:Evaluation;signalLabel:string;mode:TradingMode;minimumScore:number;minimumGap:number;rangeTrading:boolean;rangePosition:number|null;trainedWeightBias:number;trainedWeightAdjustment:number;trainedWeightStatus:string;trainedWeightTopFeatures:string[];finalSignalMetrics:FinalSignalMetrics;side:Side;confidence:number;longScore:number;shortScore:number;longRaw:number;shortRaw:number;longPositive:number;shortPositive:number;longDeductions:number;shortDeductions:number;longImpact:number;shortImpact:number;postBreakStatus:string;postBreakDetail:string;postBreakLevel:number|null;postBreakType:BreakType|null;postBreakRemaining:number;longReasons:string[];shortReasons:string[];reason:string;entry:number;sl:number;tp1:number;tp2:number;riskDistance:number;atr:number;rangeWidth:number;rangeSqueeze:boolean;rangeExpansion:boolean;emaDistanceAtr:number;emaExtended:boolean;riskWarning:string;pattern:string;patternAr:string;patternType:string;patternScore:number;patternKind:"bull"|"bear"|"neutral";patternVolumeConfirmed:boolean;confirmation:number;confirmationStatus:string;confirmationDetail:string;volumeText:string;sweepText:string;fundingText:string;oiText:string;rsi:number;ema20:number;ema50:number;support:number|null;resistance:number|null;supportDistance:number|null;resistanceDistance:number|null;priceLocation:string;levelWarning:string;levelDetail:string;overallTrend:string;trend1h:string;counterTrend:boolean;chop:boolean;chopReason:string;lowLiquidity:boolean;postBreakEventType:string;postBreakConfirmation:string;postBreakElapsed:number;postBreakWindow:number;postBreakDistance:number|null;postBreakDistancePct:number|null;postBreakDistanceAtr:number|null;postBreakBand:number;postBreakBandLow:number|null;postBreakBandHigh:number|null;postBreakInvalidation:number|null;postBreakVolumeRatio:number;postBreakBreakoutVolumeRatio:number|null;postBreakTestVolumeRatio:number|null;postBreakVolumeState:string;postBreakWick:string;postBreakSweep:string;postBreakQuality:number;postBreakQualityFactors:string[];postBreakLifecycle:string;postBreakMachineText:string};
+export type Plan={supportLevels:Level[];resistanceLevels:Level[];evaluation:Evaluation;signalLabel:string;mode:TradingMode;minimumScore:number;minimumGap:number;rangeTrading:boolean;rangePosition:number|null;trainedWeightBias:number;trainedWeightAdjustment:number;trainedWeightStatus:string;trainedWeightTopFeatures:string[];finalSignalMetrics:FinalSignalMetrics;side:Side;confidence:number;longScore:number;shortScore:number;longRaw:number;shortRaw:number;longPositive:number;shortPositive:number;longDeductions:number;shortDeductions:number;longImpact:number;shortImpact:number;postBreakStatus:string;postBreakDetail:string;postBreakLevel:number|null;postBreakType:BreakType|null;postBreakRemaining:number;longReasons:string[];shortReasons:string[];reason:string;entry:number;sl:number;tp1:number;tp2:number;riskDistance:number;atr:number;rangeWidth:number;rangeSqueeze:boolean;rangeExpansion:boolean;emaDistanceAtr:number;emaExtended:boolean;riskWarning:string;pattern:string;patternAr:string;patternType:string;patternScore:number;patternKind:"bull"|"bear"|"neutral";patternVolumeConfirmed:boolean;confirmation:number;confirmationStatus:string;confirmationDetail:string;volumeText:string;sweepText:string;fundingText:string;oiText:string;rsi:number;ema20:number;ema50:number;support:number|null;resistance:number|null;supportDistance:number|null;resistanceDistance:number|null;priceLocation:string;levelWarning:string;levelDetail:string;overallTrend:string;trend1h:string;counterTrend:boolean;chop:boolean;chopReason:string;lowLiquidity:boolean;postBreakEventType:string;postBreakConfirmation:string;postBreakElapsed:number;postBreakWindow:number;postBreakDistance:number|null;postBreakDistancePct:number|null;postBreakDistanceAtr:number|null;postBreakBand:number;postBreakBandLow:number|null;postBreakBandHigh:number|null;postBreakInvalidation:number|null;postBreakVolumeRatio:number;postBreakBreakoutVolumeRatio:number|null;postBreakTestVolumeRatio:number|null;postBreakVolumeState:string;postBreakWick:string;postBreakSweep:string;postBreakQuality:number;postBreakQualityFactors:string[];postBreakLifecycle:string;postBreakMachineText:string};
 export const clamp=(v:number,min=0,max=100)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):min;
 export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:TrainedWeights|null,trainedWeightsStatus:string,mode:TradingMode,asOfTime=Date.now(),closedCandleOnly=false):Plan{
  const modeConfig=MODES[mode];
@@ -135,21 +153,30 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const rangeShort=mode!=="conservative"&&rangePosition!==null&&rangePosition>.85&&rangePosition<=1;
  const rangeTrading=rangeLong||rangeShort;
  const supportDistance=support===null?null:Math.abs(entry-support)/entry*100,resistanceDistance=resistance===null?null:Math.abs(resistance-entry)/entry*100;
- const nearThreshold=Math.max(.15,(a/entry*100)*.5),nearDistance=Math.max(entry*nearThreshold/100,a*.5);
+ const nearThreshold=Math.max(.15,(a/entry*100)*.5);
  const nearSupport=support!==null&&entry>=support&&last.close>=support&&supportDistance!==null&&supportDistance<=nearThreshold;
  const nearResistance=resistance!==null&&entry<=resistance&&last.close<=resistance&&resistanceDistance!==null&&resistanceDistance<=nearThreshold;
- const supportBounce=support!==null&&entry>=support&&last.low<=support+nearDistance&&last.close>support&&last.close>last.open;
- const resistanceRejection=resistance!==null&&entry<=resistance&&last.high>=resistance-nearDistance&&last.close<resistance&&last.close<last.open;
+ // A reaction must actually trade into a narrow level band; half an ATR is too wide
+ // and was incorrectly turning ordinary proximity into a confirmed bounce/rejection.
+ const levelTouchBuffer=Math.max(a*.12,entry*.00025);
+ const levelCloseBuffer=Math.max(a*.05,entry*.0001);
+ // A reaction candle is only actionable while live price remains close to its level.
+ // This prevents a completed bounce/rejection from becoming a late chase several candles later.
+ const reactionMaxDistance=Math.max(a*.35,entry*.0008);
+ const supportReactionNear=support!==null&&isPriceNearLevel(entry,support,reactionMaxDistance);
+ const resistanceReactionNear=resistance!==null&&isPriceNearLevel(entry,resistance,reactionMaxDistance);
+ const supportBounce=support!==null&&supportReactionNear&&entry>=support&&last.low<=support+levelTouchBuffer&&last.low>=support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
+ const resistanceRejection=resistance!==null&&resistanceReactionNear&&entry<=resistance&&last.high>=resistance-levelTouchBuffer&&last.high<=resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
  const priceBelowSupport=brokenSupport!==null,priceAboveResistance=brokenResistance!==null;
- const supportSweep=support!==null&&last.low<support&&last.close>support&&last.close>last.open;
- const resistanceSweep=resistance!==null&&last.high>resistance&&last.close<resistance&&last.close<last.open;
+ const supportSweep=support!==null&&supportReactionNear&&entry>=support&&last.low<support-levelTouchBuffer&&last.close>support+levelCloseBuffer&&last.close>last.open;
+ const resistanceSweep=resistance!==null&&resistanceReactionNear&&entry<=resistance&&last.high>resistance+levelTouchBuffer&&last.close<resistance-levelCloseBuffer&&last.close<last.open;
  const levelEvidence=resolveLevelEvidence({priceBelowSupport,priceAboveResistance,nearSupport,nearResistance,supportBounce,resistanceRejection,supportSweep,resistanceSweep});
  const supportSweepEvidence=levelEvidence.supportSweep,resistanceSweepEvidence=levelEvidence.resistanceSweep;
  const supportEvidence=levelEvidence.support,resistanceEvidence=levelEvidence.resistance;
  const priorWindow=c.slice(-21,-1),oldLow=priorWindow.length?Math.min(...priorWindow.map(x=>x.low)):last.low,oldHigh=priorWindow.length?Math.max(...priorWindow.map(x=>x.high)):last.high;
  const sweepLow=last.low<oldLow&&last.close>oldLow,sweepHigh=last.high>oldHigh&&last.close<oldHigh;
  const pat=pattern(c,{support,resistance,nearSupport:nearSupport&&!priceBelowSupport,nearResistance:nearResistance&&!priceAboveResistance,sweepLow:sweepLow||supportSweepEvidence,sweepHigh:sweepHigh||resistanceSweepEvidence,atr:a});
- const atrBuffer=Math.max(a*.2,entry*.0001),breakdownConfirmed=closedBreakCandidate?.type==="BROKEN_SUPPORT"&&last.close<closedBreakCandidate.level-atrBuffer&&last.close<last.open&&volRatio>=1.05,breakoutConfirmed=closedBreakCandidate?.type==="BROKEN_RESISTANCE"&&last.close>closedBreakCandidate.level+atrBuffer&&last.close>last.open&&volRatio>=1.05;
+ const atrBuffer=Math.max(a*.2,entry*.0001),breakTriggerMaxDistance=Math.max(a*.75,entry*.0015),breakdownConfirmed=closedBreakCandidate?.type==="BROKEN_SUPPORT"&&last.close<closedBreakCandidate.level-atrBuffer&&last.close<last.open&&volRatio>=1.05&&isFreshBreakEntry(entry,closedBreakCandidate.level,"SHORT",breakTriggerMaxDistance),breakoutConfirmed=closedBreakCandidate?.type==="BROKEN_RESISTANCE"&&last.close>closedBreakCandidate.level+atrBuffer&&last.close>last.open&&volRatio>=1.05&&isFreshBreakEntry(entry,closedBreakCandidate.level,"LONG",breakTriggerMaxDistance);
  const supportScoreEvidence=supportEvidence&&!(pat.status==="weak"&&pat.kind==="bull");
  const resistanceScoreEvidence=resistanceEvidence&&!(pat.status==="weak"&&pat.kind==="bear");
  const supportOverrun=brokenSupport?brokenSupport.price-entry:0;
@@ -244,8 +271,9 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const breakStatus:BreakStatus|null=activeBreak?tracker.status:null;
  const breakLevel=activeBreak?tracker.level:null;
  const breakDetail=tracker.detail||"لا يوجد كسر أو اختراق مرجعي قيد المتابعة.";
- const retestLong=activeBreak&&tracker.type==="BROKEN_RESISTANCE"&&(tracker.status==="retest-confirmed"||tracker.status==="retest-bounce");
- const retestShort=activeBreak&&tracker.type==="BROKEN_SUPPORT"&&(tracker.status==="retest-confirmed"||tracker.status==="retest-rejection");
+ const retestNear=activeBreak&&tracker.level!==null&&isPriceNearLevel(entry,tracker.level,buffer);
+ const retestLong=activeBreak&&retestNear&&tracker.type==="BROKEN_RESISTANCE"&&entry>tracker.level!&&(tracker.status==="retest-confirmed"||tracker.status==="retest-bounce");
+ const retestShort=activeBreak&&retestNear&&tracker.type==="BROKEN_SUPPORT"&&entry<tracker.level!&&(tracker.status==="retest-confirmed"||tracker.status==="retest-rejection");
  const retestLongPending=activeBreak&&tracker.type==="BROKEN_RESISTANCE"&&tracker.status==="retest";
  const retestShortPending=activeBreak&&tracker.type==="BROKEN_SUPPORT"&&tracker.status==="retest";
  const breakImpactLong=retestLong?20:retestLongPending?4:0,breakImpactShort=retestShort?20:retestShortPending?4:0;
@@ -354,6 +382,12 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  // Range location is context only; it must never reverse the higher-scoring direction.
  const effectiveCandidate:Side=candidate;
  const blockers:string[]=[];
+ // A high score is not an entry trigger. Require an actual level reaction,
+ // a volume-confirmed break/retest, or a completed directional candle pattern.
+ const longEntryTrigger=hasDirectionalEntryTrigger({levelReaction:supportScoreEvidence,breakConfirmed:breakoutConfirmed,retestConfirmed:retestLong,patternConfirmed:pat.kind==="bull"&&pat.status==="confirmed"&&pat.score>0});
+ const shortEntryTrigger=hasDirectionalEntryTrigger({levelReaction:resistanceScoreEvidence,breakConfirmed:breakdownConfirmed,retestConfirmed:retestShort,patternConfirmed:pat.kind==="bear"&&pat.status==="confirmed"&&pat.score>0});
+ if(effectiveCandidate==="LONG"&&!longEntryTrigger)blockers.push("لا يوجد محفز دخول LONG مؤكد: لا ارتداد دعم أو Sweep أو اختراق/إعادة اختبار أو نموذج صاعد مكتمل");
+ if(effectiveCandidate==="SHORT"&&!shortEntryTrigger)blockers.push("لا يوجد محفز دخول SHORT مؤكد: لا رفض مقاومة أو Sweep أو كسر/إعادة اختبار أو نموذج هابط مكتمل");
  if(higher<modeConfig.threshold*100)blockers.push("الدرجة الأعلى أقل من "+Math.round(modeConfig.threshold*100)+"%");
  if(gap<modeConfig.minDiff)blockers.push("الفارق بين LONG وSHORT أقل من "+modeConfig.minDiff+" نقطة");
  if(lowLiquidity)blockers.push("ضعف سيولة حاد: الفوليوم أقل من 0.7× دون Sweep");
@@ -412,5 +446,5 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const riskWarning=finalSide!=="NO TRADE"&&a>0&&stopDistance<a*.6?"تنبيه مخاطري: المسافة إلى الوقف أقل من 0.6× ATR14؛ قد يضربه ضجيج السوق العشوائي.":"";
  const levelWarning=finalSide==="LONG"&&resistanceScoreEvidence?"تنبيه: توجد مقاومة قريبة/اختبار رفض أمام السعر.":finalSide==="SHORT"&&supportScoreEvidence?"تنبيه: يوجد دعم قريب/اختبار ارتداد أمام السعر.":"";
  const priceLocation=priceBelowSupport?"كسر الدعم الأقرب (أسفل الدعم)":priceAboveResistance?"اختراق المقاومة الأقرب (أعلى المقاومة)":supportSweep?"سحب سيولة أسفل الدعم مع إغلاق مرتد فوقه":resistanceSweep?"سحب سيولة أعلى المقاومة مع إغلاق رافض تحتها":supportBounce?"اختبار وارتداد فعلي من الدعم":resistanceRejection?"اختبار ورفض فعلي من المقاومة":nearSupport?"قرب دعم":nearResistance?"قرب مقاومة":"في منتصف النطاق";
- return{evaluation,signalLabel:finalSide,mode,minimumScore:Math.round(modeConfig.threshold*100),minimumGap:modeConfig.minDiff,rangeTrading,rangePosition,trainedWeightBias,trainedWeightAdjustment:frame==="15m"&&trainedWeights?trainedWeightAdjustment:0,trainedWeightStatus:frame==="15m"?(trainedWeights?"أهمية الميزات محمّلة للعرض فقط · لا تؤثر في قرار LONG/SHORT":trainedWeightsStatus):"ملف أهمية الميزات مخصص لفريم 15m فقط",trainedWeightTopFeatures,side:finalSide,confidence,finalSignalMetrics,longScore,shortScore,longRaw:ls.totalPoints,shortRaw:ss.totalPoints,longPositive:ls.positivePoints,shortPositive:ss.positivePoints,longDeductions:ls.deductions,shortDeductions:ss.deductions,longImpact:ls.postBreakImpact,shortImpact:ss.postBreakImpact,postBreakStatus:breakStatus??"none",postBreakDetail:breakDetail,postBreakLevel:breakLevel,postBreakType:activeBreak?tracker.type:null,postBreakRemaining:activeBreak?tracker.remaining:0,postBreakEventType,postBreakConfirmation,postBreakElapsed,postBreakWindow,postBreakDistance,postBreakDistancePct,postBreakDistanceAtr,postBreakBand:proximityBand,postBreakBandLow,postBreakBandHigh,postBreakInvalidation,postBreakVolumeRatio,postBreakBreakoutVolumeRatio,postBreakTestVolumeRatio,postBreakVolumeState,postBreakWick,postBreakSweep,postBreakQuality,postBreakQualityFactors,postBreakLifecycle,postBreakMachineText,longReasons:ls.parts,shortReasons:ss.parts,reason:finalSide==="NO TRADE"&&side!=="NO TRADE"?"NO TRADE — "+blockers.join("؛ ")+" · "+decisionDetails:reason,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,atr:a,rangeWidth,rangeSqueeze,rangeExpansion,emaDistanceAtr,emaExtended,riskWarning,overallTrend:s.trend4h.direction,trend1h:s.trend1h.direction,counterTrend,chop,chopReason,lowLiquidity,pattern:pat.name,patternAr:pat.nameAr,patternType:pat.type,patternScore:pat.score,patternKind:pat.kind,patternVolumeConfirmed:pat.volumeConfirmed,confirmation:pat.confirmation,confirmationStatus:pat.status,confirmationDetail:pat.detail,volumeText:fmt(volRatio,2)+"× متوسط 20 شمعة · "+(volRatio>=1.15?"مرتفع":volRatio<.7?"ضعيف":"عادي"),sweepText:sweepLow?"سحب سيولة أسفل قاع سابق":sweepHigh?"سحب سيولة أعلى قمة سابقة":"لا يوجد Sweep مؤكد",fundingText:(Number.isFinite(s.funding)?(s.funding*100).toFixed(4):"—")+"% · "+(s.funding>0?"موجب":s.funding<0?"سالب":"محايد"),oiText:fmt(s.oi,0)+" BTC",rsi:rv,ema20:e20,ema50:e50,support,resistance,supportDistance,resistanceDistance,priceLocation,levelWarning,levelDetail};
+ return{supportLevels:marketLevels.support,resistanceLevels:marketLevels.resistance,evaluation,signalLabel:finalSide,mode,minimumScore:Math.round(modeConfig.threshold*100),minimumGap:modeConfig.minDiff,rangeTrading,rangePosition,trainedWeightBias,trainedWeightAdjustment:frame==="15m"&&trainedWeights?trainedWeightAdjustment:0,trainedWeightStatus:frame==="15m"?(trainedWeights?"أهمية الميزات محمّلة للعرض فقط · لا تؤثر في قرار LONG/SHORT":trainedWeightsStatus):"ملف أهمية الميزات مخصص لفريم 15m فقط",trainedWeightTopFeatures,side:finalSide,confidence,finalSignalMetrics,longScore,shortScore,longRaw:ls.totalPoints,shortRaw:ss.totalPoints,longPositive:ls.positivePoints,shortPositive:ss.positivePoints,longDeductions:ls.deductions,shortDeductions:ss.deductions,longImpact:ls.postBreakImpact,shortImpact:ss.postBreakImpact,postBreakStatus:breakStatus??"none",postBreakDetail:breakDetail,postBreakLevel:breakLevel,postBreakType:activeBreak?tracker.type:null,postBreakRemaining:activeBreak?tracker.remaining:0,postBreakEventType,postBreakConfirmation,postBreakElapsed,postBreakWindow,postBreakDistance,postBreakDistancePct,postBreakDistanceAtr,postBreakBand:proximityBand,postBreakBandLow,postBreakBandHigh,postBreakInvalidation,postBreakVolumeRatio,postBreakBreakoutVolumeRatio,postBreakTestVolumeRatio,postBreakVolumeState,postBreakWick,postBreakSweep,postBreakQuality,postBreakQualityFactors,postBreakLifecycle,postBreakMachineText,longReasons:ls.parts,shortReasons:ss.parts,reason:finalSide==="NO TRADE"&&side!=="NO TRADE"?"NO TRADE — "+blockers.join("؛ ")+" · "+decisionDetails:reason,entry:finalSide==="NO TRADE"?0:entry,sl:finalSide==="NO TRADE"?0:sl,tp1:finalSide==="NO TRADE"?0:tp1,tp2:finalSide==="NO TRADE"?0:tp2,riskDistance:finalSide==="NO TRADE"?0:riskDistance,atr:a,rangeWidth,rangeSqueeze,rangeExpansion,emaDistanceAtr,emaExtended,riskWarning,overallTrend:s.trend4h.direction,trend1h:s.trend1h.direction,counterTrend,chop,chopReason,lowLiquidity,pattern:pat.name,patternAr:pat.nameAr,patternType:pat.type,patternScore:pat.score,patternKind:pat.kind,patternVolumeConfirmed:pat.volumeConfirmed,confirmation:pat.confirmation,confirmationStatus:pat.status,confirmationDetail:pat.detail,volumeText:fmt(volRatio,2)+"× متوسط 20 شمعة · "+(volRatio>=1.15?"مرتفع":volRatio<.7?"ضعيف":"عادي"),sweepText:sweepLow?"سحب سيولة أسفل قاع سابق":sweepHigh?"سحب سيولة أعلى قمة سابقة":"لا يوجد Sweep مؤكد",fundingText:(Number.isFinite(s.funding)?(s.funding*100).toFixed(4):"—")+"% · "+(s.funding>0?"موجب":s.funding<0?"سالب":"محايد"),oiText:fmt(s.oi,0)+" BTC",rsi:rv,ema20:e20,ema50:e50,support,resistance,supportDistance,resistanceDistance,priceLocation,levelWarning,levelDetail};
 }

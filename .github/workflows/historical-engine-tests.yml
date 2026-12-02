@@ -1,4 +1,4 @@
-name: Historical engine regression tests
+name: Historical engine regression tests (unit-only on PRs)
 
 on:
   push:
@@ -34,10 +34,12 @@ jobs:
       - name: Run historical engine regression tests
         run: npx --yes tsx --test lib/backtest.test.ts lib/trade-engine.test.ts
       - name: Download official Binance USD-M Futures daily archives
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
         run: python3 scripts/download-binance-archive.py
       - name: Run 30-day BTCUSDT historical replay with trained weights
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
           BACKTEST_CAPITAL: "10000"
@@ -45,11 +47,13 @@ jobs:
           BACKTEST_COMPARE_MODES: "true"
         run: npx --yes tsx scripts/historical-replay.ts
       - name: Download prior 30-day out-of-sample window
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
           BACKTEST_END_DATE: "2026-11-01"
         run: python3 scripts/download-binance-archive.py
       - name: Replay prior 30-day window across all trading modes
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
           BACKTEST_CAPITAL: "10000"
@@ -57,11 +61,13 @@ jobs:
           BACKTEST_COMPARE_MODES: "true"
         run: npx --yes tsx scripts/historical-replay.ts
       - name: Download earlier 30-day out-of-sample window
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
           BACKTEST_END_DATE: "2026-10-02"
         run: python3 scripts/download-binance-archive.py
       - name: Replay earlier 30-day window across all trading modes
+        if: github.event_name != 'pull_request'
         env:
           BACKTEST_DAYS: "30"
           BACKTEST_CAPITAL: "10000"
