@@ -1,0 +1,37 @@
+name: Level engine unit checks
+
+on:
+  push:
+    branches:
+      - fix/level-confirmation-dec02
+    paths:
+      - "next-app/lib/**"
+      - "next-app/app/instant/page.tsx"
+      - ".github/workflows/level-engine-check.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "next-app/lib/**"
+      - "next-app/app/instant/page.tsx"
+      - ".github/workflows/level-engine-check.yml"
+
+jobs:
+  level-engine:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: next-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run focused engine regression tests (no historical replay)
+        run: npx --yes tsx --test lib/backtest.test.ts lib/trade-engine.test.ts
+      - name: Build Next.js app
+        run: npm run build
