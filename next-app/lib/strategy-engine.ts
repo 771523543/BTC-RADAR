@@ -335,8 +335,13 @@ export function analyze(s:Data,frame:Frame,tracker:BreakTracker,trainedWeights:T
  const up=last.close>e20&&e20>e50,down=last.close<e20&&e20<e50;
  const fundBull=s.funding<-.00005,fundBear=s.funding>.00005;
  const emaGapPct=e50>0?Math.abs(e20-e50)/entry*100:Infinity;
- const hasRangeLevels=support!==null&&resistance!==null;
- const rangeWidth=hasRangeLevels?Math.max(0,resistance-support):0;
+ // Compression must use the same medium/strong structural pivots as trade geometry.
+ // Weak watch-only pivots remain useful for reaction context, but must not create a
+ // false narrow-range blocker merely because two minor pivots sit close to price.
+ const structuralSupport=tradeGeometryLevels.support;
+ const structuralResistance=tradeGeometryLevels.resistance;
+ const hasRangeLevels=structuralSupport!==null&&structuralResistance!==null&&structuralResistance>structuralSupport;
+ const rangeWidth=hasRangeLevels?structuralResistance!-structuralSupport!:0;
  const rangeSqueeze=hasRangeLevels&&Number.isFinite(a)&&a>0&&rangeWidth<a*1.15;
  const priorCandleRanges=c.slice(-21,-1).map(x=>Math.max(0,x.high-x.low)).filter(Number.isFinite);
  const avgCandleRange=avg(priorCandleRanges),currentCandleRange=Math.max(0,last.high-last.low);
