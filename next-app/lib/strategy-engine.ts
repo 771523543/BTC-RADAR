@@ -24,10 +24,15 @@ export type Pattern={name:string;nameAr:string;kind:"bull"|"bear"|"neutral";scor
 export type PatternContext={support:number|null;resistance:number|null;nearSupport:boolean;nearResistance:boolean;sweepLow:boolean;sweepHigh:boolean;atr:number};
 export type LevelEvidenceInput={priceBelowSupport:boolean;priceAboveResistance:boolean;nearSupport:boolean;nearResistance:boolean;supportBounce:boolean;resistanceRejection:boolean;supportSweep:boolean;resistanceSweep:boolean};
 export function resolveLevelEvidence(input:LevelEvidenceInput){
- const supportSweep=!input.priceAboveResistance&&input.supportSweep;
- const resistanceSweep=!input.priceBelowSupport&&input.resistanceSweep;
- const support=input.priceAboveResistance?false:input.priceBelowSupport?supportSweep:input.nearSupport||input.supportBounce||supportSweep;
- const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.nearResistance||input.resistanceRejection||resistanceSweep;
+ // Use the current price-relative S/R zones supplied by the caller.
+ // A previously broken resistance can become support, and a broken support can become resistance.
+ // An older break elsewhere must not suppress a valid reaction at the nearest current zone.
+ const supportSweep=input.supportSweep;
+ const resistanceSweep=input.resistanceSweep;
+ // Proximity is context only: it must never award directional LONG/SHORT points.
+ // A level becomes directional evidence only after a confirmed bounce/rejection or sweep.
+ const support=input.supportBounce||supportSweep;
+ const resistance=input.resistanceRejection||resistanceSweep;
  return{support,resistance,supportSweep,resistanceSweep};
 }
 export type CrossedLevel={type:BreakType;level:number};
