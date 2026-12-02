@@ -213,7 +213,7 @@ def main():
     funding, funding_warnings = download_funding(start_day, end_day)
     warnings = [
         "Candles loaded from Binance official USD-M Futures public archives.",
-        "1h and 4h trend frames include 10 and 40 prior days respectively, providing at least 240 closed candles at the first replay decision."
+        "1h and 4h trend frames include 10 and 40 prior days respectively, providing at least 240 closed candles at the first replay decision.",
         "Open Interest loaded from Binance daily metrics archives; post-2026-06-25 create_time labels were shifted forward by 5 minutes to avoid lookahead.",
         "The replay uses complete UTC days only; the current partial UTC day is excluded.",
     ]
