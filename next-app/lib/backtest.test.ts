@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
 import { calculateLevels } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
-import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -521,6 +521,15 @@ test("rejects LONG and SHORT plans when the nearest opposing zone leaves insuffi
   assert.match(short.reason, /الحد الأدنى للعائد/);
 });
 
+
+test("rejects stale breakout entries after price extends away from the broken level", () => {
+  assert.equal(isFreshBreakEntry(101, 100, "LONG", 1.5), true);
+  assert.equal(isFreshBreakEntry(103, 100, "LONG", 1.5), false);
+  assert.equal(isFreshBreakEntry(99, 100, "SHORT", 1.5), true);
+  assert.equal(isFreshBreakEntry(97, 100, "SHORT", 1.5), false);
+  assert.equal(isFreshBreakEntry(100, 100, "LONG", 1.5), false);
+  assert.equal(isFreshBreakEntry(101, 100, "SHORT", 1.5), false);
+});
 
 test("blocks stale LONG/SHORT level reactions after price has moved away", () => {
   const maxDistance = 25;
