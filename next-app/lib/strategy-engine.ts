@@ -26,8 +26,10 @@ export type LevelEvidenceInput={priceBelowSupport:boolean;priceAboveResistance:b
 export function resolveLevelEvidence(input:LevelEvidenceInput){
  const supportSweep=!input.priceAboveResistance&&input.supportSweep;
  const resistanceSweep=!input.priceBelowSupport&&input.resistanceSweep;
- const support=input.priceAboveResistance?false:input.priceBelowSupport?supportSweep:input.nearSupport||input.supportBounce||supportSweep;
- const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.nearResistance||input.resistanceRejection||resistanceSweep;
+ // Proximity is context only: it must never award directional LONG/SHORT points.
+ // A level becomes directional evidence only after a confirmed bounce/rejection or sweep.
+ const support=input.priceAboveResistance?false:input.priceBelowSupport?supportSweep:input.supportBounce||supportSweep;
+ const resistance=input.priceBelowSupport?false:input.priceAboveResistance?resistanceSweep:input.resistanceRejection||resistanceSweep;
  return{support,resistance,supportSweep,resistanceSweep};
 }
 export type CrossedLevel={type:BreakType;level:number};
