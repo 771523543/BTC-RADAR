@@ -222,6 +222,21 @@ test("blocks support-side evidence above resistance except a resistance sweep", 
   assert.equal(evidence.resistanceSweep, true);
 });
 
+test("does not award directional evidence for proximity without a confirmed reaction", () => {
+  const evidence = resolveLevelEvidence({
+    priceBelowSupport: false,
+    priceAboveResistance: false,
+    nearSupport: true,
+    nearResistance: true,
+    supportBounce: false,
+    resistanceRejection: false,
+    supportSweep: false,
+    resistanceSweep: false,
+  });
+  assert.equal(evidence.support, false);
+  assert.equal(evidence.resistance, false);
+});
+
 test("keeps normal support and resistance evidence inside the range", () => {
   const evidence = resolveLevelEvidence({
     priceBelowSupport: false,
