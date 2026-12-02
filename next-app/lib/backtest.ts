@@ -64,6 +64,19 @@ type ManagedBacktestTrade = ManagedTrade & {
   fundingPnl: number;
 };
 
+
+export type BacktestPerformanceSlice = {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number | null;
+  profitFactor: number | null;
+  netPnl: number;
+  averageR: number | null;
+  stopRate: number | null;
+  tp1Rate: number | null;
+};
+
 export type BacktestResult = {
   candleCount: number;
   evaluatedSignals: number;
@@ -90,6 +103,8 @@ export type BacktestResult = {
   failedBreakouts: number;
   feeRatePerSide: number;
   fundingNetPnl: number;
+  performanceBySide: Record<TradeDirection, BacktestPerformanceSlice>;
+  performanceBySetup: Record<"breakout" | "reversal" | "trend" | "other", BacktestPerformanceSlice>;
   trades: BacktestTrade[];
 };
 
@@ -383,6 +398,16 @@ export function runHistoricalBacktest(input: {
     failedBreakouts: closed.filter(t => t.setup === "breakout" && t.status === "ضرب الوقف SL ❌").length,
     feeRatePerSide: SIMULATED_FEE_RATE,
     fundingNetPnl: trades.reduce((sum, trade) => sum + trade.fundingPnl, 0),
+    performanceBySide: {
+      LONG: summarizePerformance(trades.filter(trade => trade.side === "LONG")),
+      SHORT: summarizePerformance(trades.filter(trade => trade.side === "SHORT")),
+    },
+    performanceBySetup: {
+      breakout: summarizePerformance(trades.filter(trade => trade.setup === "breakout")),
+      reversal: summarizePerformance(trades.filter(trade => trade.setup === "reversal")),
+      trend: summarizePerformance(trades.filter(trade => trade.setup === "trend")),
+      other: summarizePerformance(trades.filter(trade => !trade.setup || trade.setup === "other")),
+    },
     trades,
   };
 }
