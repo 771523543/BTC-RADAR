@@ -217,6 +217,9 @@ test("does not count an open end-of-window position as a closed win or loss", ()
   });
   assert.equal(result.openAtEnd, 1);
   assert.equal(result.closedTrades, 0);
+  assert.equal(result.closedNetPnl, 0);
+  assert.equal(result.openPnl, result.trades[0].netPnl);
+  assert.equal(result.netPnl, result.openPnl);
   assert.equal(result.winRate, null);
   assert.equal(result.profitFactor, 0);
   assert.equal(result.trades[0].status, "مفتوحة عند نهاية الاختبار");
