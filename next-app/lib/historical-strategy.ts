@@ -1,7 +1,7 @@
 import { calculateLevels, ema as marketEma, type TradingMode } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 import { runHistoricalBacktest, type BacktestResult, type BacktestSignal, type HistoricalSignalProvider } from "./backtest";
-import { analyze, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
+import { analyze, measureCandleCompression, type BreakTracker, type C, type Data, type Frame, type TrainedWeights, type Trend4H } from "./strategy-engine";
 
 export type HistoricalFundingPoint = { time: number; rate: number; markPrice?: number };
 export type HistoricalOpenInterestPoint = { time: number; value: number };
@@ -30,6 +30,10 @@ export type HistoricalDecisionDiagnostic = {
   atr: number;
   rangeWidth: number;
   rangeSqueeze: boolean;
+  candleCompressionSampleSize: number;
+  candleWindowRangeAtr: number | null;
+  averageCandleRangeAtr: number | null;
+  medianCandleRangeAtr: number | null;
   emaDistanceAtr: number;
   support: number | null;
   resistance: number | null;
@@ -138,6 +142,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     const plan = analyze(data, frame, tracker, input.weights ?? null,
       input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
       mode, asOfTime, true);
+    const candleCompression = measureCandleCompression(candles, plan.atr, 20);
     const scoreFloor = input.minimumScoreOverride;
     if (scoreFloor !== undefined && (!Number.isFinite(scoreFloor) || scoreFloor < 0 || scoreFloor > 100)) {
       throw new Error("عتبة الدرجة الاختبارية يجب أن تكون بين 0 و100.");
@@ -207,6 +212,10 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
       atr: plan.atr,
       rangeWidth: plan.rangeWidth,
       rangeSqueeze: plan.rangeSqueeze,
+      candleCompressionSampleSize: candleCompression.sampleSize,
+      candleWindowRangeAtr: candleCompression.windowRangeAtr,
+      averageCandleRangeAtr: candleCompression.averageCandleRangeAtr,
+      medianCandleRangeAtr: candleCompression.medianCandleRangeAtr,
       emaDistanceAtr: plan.emaDistanceAtr,
       support: plan.support,
       resistance: plan.resistance,
