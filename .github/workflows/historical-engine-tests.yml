@@ -3,6 +3,7 @@ name: Historical engine regression tests (unit-only on PRs)
 on:
   push:
     branches:
+      - main
       - fix/shared-trade-engine-stage-1
     paths:
       - "next-app/lib/**"
