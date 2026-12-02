@@ -16,6 +16,17 @@ export type ReportEvent = "CANDLE_CLOSE" | "OPEN_TRADE" | "TP1_PARTIAL" | "SUPPO
 export type EventReport = {id:string;time:number;frame:Frame;price:number;category:ReportCategory;events:ReportEvent[];title:string;reason:string;interpretation:string;figures:string;followUp:string;fullText:string};
 export const fmt=(v:number,d=2)=>Number.isFinite(v)?v.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
 export const avg=(a:number[])=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+export type CandleCompressionMetrics={sampleSize:number;windowRange:number;averageCandleRange:number;medianCandleRange:number;windowRangeAtr:number|null;averageCandleRangeAtr:number|null;medianCandleRangeAtr:number|null};
+/** Descriptive volatility diagnostic only; it never changes LONG/SHORT activation. */
+export function measureCandleCompression(candles:C[],atrValue:number,lookback=20):CandleCompressionMetrics{
+ const valid=Number.isInteger(lookback)&&lookback>0?candles.slice(-lookback).filter(x=>[x.high,x.low].every(Number.isFinite)&&x.high>=x.low):[];
+ const ranges=valid.map(x=>Math.max(0,x.high-x.low));
+ const sorted=[...ranges].sort((a,b)=>a-b);
+ const averageCandleRange=avg(ranges),medianCandleRange=sorted.length?(sorted.length%2?sorted[(sorted.length-1)/2]:(sorted[sorted.length/2-1]+sorted[sorted.length/2])/2):0;
+ const windowRange=valid.length?Math.max(...valid.map(x=>x.high))-Math.min(...valid.map(x=>x.low)):0;
+ const validAtr=Number.isFinite(atrValue)&&atrValue>0;
+ return{sampleSize:valid.length,windowRange,averageCandleRange,medianCandleRange,windowRangeAtr:validAtr?windowRange/atrValue:null,averageCandleRangeAtr:validAtr?averageCandleRange/atrValue:null,medianCandleRangeAtr:validAtr?medianCandleRange/atrValue:null};
+}
 // Thin adapters keep Instant's existing scalar interface while all indicator math lives in market.ts.
 export function ema(values:number[],period:number){return marketEma(values,period).at(-1)??0;}
 export function rsi(values:number[],period=14){return marketRsi(values,period)??50;}
