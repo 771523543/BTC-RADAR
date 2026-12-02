@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
+import { createInstantHistoricalSignalProvider } from "./historical-strategy";
 import { calculateLevels } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
 import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
@@ -543,4 +544,78 @@ test("does not treat invalid or negative proximity bounds as a fresh level react
   assert.equal(isPriceNearLevel(Number.NaN, 100, 2), false);
   assert.equal(isPriceNearLevel(100, Number.NaN, 2), false);
   assert.equal(isPriceNearLevel(100, 100, -1), false);
+});
+
+
+test("ignores future market, funding and OI observations when producing a closed historical decision", () => {
+  const interval = {
+    "5m": 5 * 60_000,
+    "15m": 15 * 60_000,
+    "1h": 60 * 60_000,
+    "4h": 4 * 60 * 60_000,
+  } as const;
+  const anchor = 50 * interval["4h"];
+  const makeRows = (count: number, step: number, start = 0): C[] =>
+    Array.from({ length: count }, (_, i) => {
+      const close = 100 + Math.sin(i / 9) * 1.2 + i * 0.0001;
+      const open = close - 0.08;
+      return {
+        time: start + i * step,
+        closeTime: start + (i + 1) * step - 1,
+        open,
+        high: Math.max(open, close) + 0.5,
+        low: Math.min(open, close) - 0.5,
+        close,
+        volume: 100 + (i % 7) * 5,
+      };
+    });
+
+  const history = makeRows(240, interval["15m"], anchor);
+  const last = history[history.length - 1];
+  const asOfTime = last.closeTime + 1;
+  const baseMarket = {
+    "5m": makeRows(Math.floor(asOfTime / interval["5m"]) + 1, interval["5m"]),
+    "15m": [...history, ...makeRows(1, interval["15m"], asOfTime)],
+    "1h": makeRows(Math.floor(asOfTime / interval["1h"]) + 1, interval["1h"]),
+    "4h": makeRows(Math.floor(asOfTime / interval["4h"]) + 1, interval["4h"]),
+  };
+  const mutateFuture = (rows: readonly C[]): C[] => rows.map(row =>
+    row.time >= asOfTime
+      ? {
+          ...row,
+          open: row.open * 4,
+          high: row.high * 4,
+          low: row.low * 4,
+          close: row.close * 4,
+          volume: row.volume * 100,
+        }
+      : row
+  );
+  const changedMarket = {
+    "5m": mutateFuture(baseMarket["5m"]),
+    "15m": mutateFuture(baseMarket["15m"]),
+    "1h": mutateFuture(baseMarket["1h"]),
+    "4h": mutateFuture(baseMarket["4h"]),
+  };
+
+  const run = (marketCandles: typeof baseMarket, futureFundingRate: number, futureOiValue: number) => {
+    let diagnostic: unknown = null;
+    const provider = createInstantHistoricalSignalProvider({
+      marketCandles,
+      funding: [{ time: asOfTime + 1, rate: futureFundingRate }],
+      openInterest: [{ time: asOfTime + 1, value: futureOiValue }],
+      oiMode: "5m",
+      mode: "balanced",
+      frame: "15m",
+      onDecision: value => { diagnostic = value; },
+    });
+    const signal = provider(history, last.close);
+    return { signal, diagnostic };
+  };
+
+  const baseline = run(baseMarket, 0.001, 10_000);
+  const futureChanged = run(changedMarket, -0.05, 9_000_000);
+
+  assert.ok(baseline.diagnostic);
+  assert.deepEqual(futureChanged, baseline);
 });
