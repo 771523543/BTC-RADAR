@@ -296,6 +296,25 @@ export function calculateLevels(m5: Candle[], m15: Candle[], h1: Candle[], h4: C
   };
 }
 
+
+/** Select structural levels for trade geometry, excluding weak watch-only pivots.
+ * Nearby weak levels remain available to the signal engine and dashboard as context.
+ */
+export function selectStructuralTradeLevels(levels: Level[], price: number): { support: number | null; resistance: number | null } {
+  if (!Number.isFinite(price) || price <= 0) return { support: null, resistance: null };
+  const structural = levels.filter(level =>
+    Number.isFinite(level.price) && level.price > 0 &&
+    (level.strength === "متوسطة" || level.strength === "قوية")
+  );
+  const support = structural
+    .filter(level => level.price < price)
+    .sort((a, b) => b.price - a.price)[0]?.price ?? null;
+  const resistance = structural
+    .filter(level => level.price > price)
+    .sort((a, b) => a.price - b.price)[0]?.price ?? null;
+  return { support, resistance };
+}
+
 export type BinanceLiveUpdate = {
   price?: number;
   kline?: { time: number; closeTime: number; open: number; high: number; low: number; close: number; volume: number; closed: boolean };
