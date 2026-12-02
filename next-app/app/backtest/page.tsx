@@ -85,8 +85,9 @@ export default function HistoricalBacktestPage() {
     }
   };
 
-  const longStats = result?.performanceBySide.LONG;
-  const shortStats = result?.performanceBySide.SHORT;
+  const emptyStats = { trades: 0, wins: 0, losses: 0, winRate: null, profitFactor: 0, netPnl: 0, averageR: null, stopRate: null, tp1Rate: null };
+  const longStats = result?.performanceBySide.LONG ?? emptyStats;
+  const shortStats = result?.performanceBySide.SHORT ?? emptyStats;
 
   return (
     <main className="backtest-page min-h-screen">
