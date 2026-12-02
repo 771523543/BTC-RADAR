@@ -63,6 +63,8 @@ export type InstantHistoricalInput = {
   frame?: Frame;
   /** Extra historical-only score floor; never changes the live Instant engine. */
   minimumScoreOverride?: number;
+  /** Offline-only counterfactual: bypass the S/R-width chop blocker, retaining its score deduction. */
+  ignoreRangeSqueezeBlocker?: boolean;
 };
 
 /**
@@ -141,7 +143,7 @@ export function createInstantHistoricalSignalProvider(input: InstantHistoricalIn
     };
     const plan = analyze(data, frame, tracker, input.weights ?? null,
       input.weights ? "الأوزان المدرّبة محمّلة · BTCUSDT 15m" : "الأوزان غير متاحة؛ الاختبار بالقواعد الأساسية",
-      mode, asOfTime, true);
+      mode, asOfTime, true, input.ignoreRangeSqueezeBlocker ?? false);
     const candleCompression = measureCandleCompression(candles, plan.atr, 20);
     const scoreFloor = input.minimumScoreOverride;
     if (scoreFloor !== undefined && (!Number.isFinite(scoreFloor) || scoreFloor < 0 || scoreFloor > 100)) {
