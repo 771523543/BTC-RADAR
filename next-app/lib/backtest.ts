@@ -88,6 +88,8 @@ export type BacktestResult = {
   winRate: number | null;
   profitFactor: number | null;
   netPnl: number;
+  closedNetPnl: number;
+  openPnl: number;
   grossProfit: number;
   grossLoss: number;
   averagePnl: number | null;
@@ -381,7 +383,10 @@ export function runHistoricalBacktest(input: {
   const losses = closed.filter(t => t.netPnl <= 0);
   const grossProfit = wins.reduce((sum, t) => sum + t.netPnl, 0);
   const grossLoss = Math.abs(losses.reduce((sum, t) => sum + t.netPnl, 0));
-  const netPnl = trades.reduce((sum, t) => sum + t.netPnl, 0);
+  const closedNetPnl = closed.reduce((sum, t) => sum + t.netPnl, 0);
+  const openPnl = trades.filter(t => t.status === "مفتوحة عند نهاية الاختبار")
+    .reduce((sum, t) => sum + t.netPnl, 0);
+  const netPnl = closedNetPnl + openPnl;
   let lossStreak = 0;
   let maxConsecutiveLosses = 0;
   for (const trade of trades) {
@@ -402,6 +407,8 @@ export function runHistoricalBacktest(input: {
     winRate: closed.length ? wins.length / closed.length * 100 : null,
     profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
     netPnl,
+    closedNetPnl,
+    openPnl,
     grossProfit,
     grossLoss,
     averagePnl: trades.length ? netPnl / trades.length : null,
