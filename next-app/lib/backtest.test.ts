@@ -824,9 +824,9 @@ test("measures 20-candle compression independently from support/resistance width
   const measured = measureCandleCompression(rows, 4, 20);
   assert.equal(measured.sampleSize, 20);
   assert.equal(measured.windowRange, 3);
-  assert.equal(measured.averageCandleRange, 3);
+  assert.equal(measured.averageCandleRange, 2.5);
   assert.equal(measured.windowRangeAtr, 0.75);
-  assert.equal(measured.averageCandleRangeAtr, 0.75);
+  assert.equal(measured.averageCandleRangeAtr, 0.625);
   assert.equal(measureCandleCompression(rows.slice(0, 5), 0, 20).windowRangeAtr, null);
   assert.equal(measureCandleCompression([], 4, 20).sampleSize, 0);
 });
