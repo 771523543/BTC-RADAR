@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from "./backtest";
 import { calculateLevels } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
-import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isPriceNearLevel, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -519,4 +519,19 @@ test("rejects LONG and SHORT plans when the nearest opposing zone leaves insuffi
   assert.equal(short.valid, false);
   assert.match(long.reason, /الحد الأدنى للعائد/);
   assert.match(short.reason, /الحد الأدنى للعائد/);
+});
+
+
+test("blocks stale LONG/SHORT level reactions after price has moved away", () => {
+  const maxDistance = 25;
+  assert.equal(isPriceNearLevel(10010, 10000, maxDistance), true);
+  assert.equal(isPriceNearLevel(10040, 10000, maxDistance), false);
+  assert.equal(isPriceNearLevel(9990, 10000, maxDistance), true);
+  assert.equal(isPriceNearLevel(9960, 10000, maxDistance), false);
+});
+
+test("does not treat invalid or negative proximity bounds as a fresh level reaction", () => {
+  assert.equal(isPriceNearLevel(Number.NaN, 100, 2), false);
+  assert.equal(isPriceNearLevel(100, Number.NaN, 2), false);
+  assert.equal(isPriceNearLevel(100, 100, -1), false);
 });
