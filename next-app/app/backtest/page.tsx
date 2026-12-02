@@ -35,7 +35,7 @@ export default function HistoricalBacktestPage() {
     try {
       setStage("تحميل شموع Binance Futures التاريخية للفريمات الأربعة...");
       const dataset = await loadHistoricalDataset(days);
-      setStage("تحميل الأوزان المدرّبة ثم تشغيل محرك Instant على الشموع المغلقة...");
+      setStage("تحميل ملف أهمية الميزات للتشخيص ثم تشغيل محرك Instant على الشموع المغلقة...");
       let weights: TrainedWeights | null = null;
       try {
         const response = await fetch("/BTC-RADAR/btc-weights.json", { cache: "no-store" });
@@ -71,7 +71,7 @@ export default function HistoricalBacktestPage() {
       });
       setWarnings([
         ...dataset.warnings,
-        weights ? "تم استخدام ملف BTCUSDT 15m المدرّب." : "الأوزان المدرّبة غير متاحة؛ هذه جولة بالقواعد الأساسية فقط.",
+        weights ? "تم تحميل أهمية ميزات BTCUSDT 15m للتشخيص فقط؛ هذه الأوزان لا تغيّر قرار LONG/SHORT في المحرك." : "ملف أهمية الميزات غير متاح؛ يستمر المحرك بالقواعد الأساسية، دون نموذج تنبؤ اتجاهي.",
         selectedOiMode === "4h-proxy" ? "OI يستخدم عينات 4H كوكيل تقريبي، وليس تغير OI لكل شمعة 15m." : "لم يُستخدم OI في حساب القرار.",
         "النتائج محاكاة تاريخية وليست ضماناً للأداء المستقبلي. المخاطرة محسوبة على رأس مال ثابت لكل صفقة.",
         "رسوم المحاكاة: 0.10% لكل جانب (دخول/خروج). لا يُحاكى الانزلاق السعري حالياً؛ لذلك قد تكون النتائج أفضل من التنفيذ الفعلي.",
