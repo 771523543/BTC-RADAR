@@ -207,8 +207,8 @@ def main():
     oi_unique = {point["time"]: point for point in open_interest}
     open_interest = [oi_unique[key] for key in sorted(oi_unique)]
 
-    if len(market["15m"]) < 260 or len(market["5m"]) < 25 or len(market["1h"]) < 50 or len(market["4h"]) < 50:
-        raise RuntimeError("Downloaded Binance archive does not contain enough candles for the requested replay.")
+    if len(market["15m"]) < 260 or len(market["5m"]) < 25 or len(market["1h"]) < 240 or len(market["4h"]) < 240:
+        raise RuntimeError("Downloaded Binance archive does not contain enough candles for the replay and 1h/4h trend warmup.")
 
     funding, funding_warnings = download_funding(start_day, end_day)
     warnings = [
