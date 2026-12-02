@@ -619,3 +619,45 @@ test("ignores future market, funding and OI observations when producing a closed
   assert.ok(baseline.diagnostic);
   assert.deepEqual(futureChanged, baseline);
 });
+
+test("mirrored bullish and bearish engulfing patterns receive symmetric confirmation and scores", () => {
+  const interval = 15 * 60_000;
+  const base: C[] = Array.from({ length: 20 }, (_, i) => ({
+    time: i * interval,
+    closeTime: (i + 1) * interval - 1,
+    open: 100,
+    high: 100.2,
+    low: 99.8,
+    close: 100,
+    volume: 100,
+  }));
+  const bullish: C[] = [
+    ...base,
+    { time: 20 * interval, closeTime: 21 * interval - 1, open: 101, high: 101.2, low: 99.8, close: 100, volume: 100 },
+    { time: 21 * interval, closeTime: 22 * interval - 1, open: 99.8, high: 101.6, low: 99.7, close: 101.4, volume: 150 },
+    { time: 22 * interval, closeTime: 23 * interval - 1, open: 101.4, high: 102, low: 101.2, close: 101.8, volume: 120 },
+  ];
+  const mirrorPrice = (price: number) => 200 - price;
+  const bearish = bullish.map(candle => ({
+    ...candle,
+    open: mirrorPrice(candle.open),
+    high: mirrorPrice(candle.low),
+    low: mirrorPrice(candle.high),
+    close: mirrorPrice(candle.close),
+  }));
+  const bullishPattern = pattern(bullish, {
+    support: 100, resistance: 105, nearSupport: true, nearResistance: false,
+    sweepLow: false, sweepHigh: false, atr: 1,
+  });
+  const bearishPattern = pattern(bearish, {
+    support: 95, resistance: 100, nearSupport: false, nearResistance: true,
+    sweepLow: false, sweepHigh: false, atr: 1,
+  });
+
+  assert.equal(bullishPattern.name, "Bullish Engulfing");
+  assert.equal(bearishPattern.name, "Bearish Engulfing");
+  assert.equal(bullishPattern.status, "confirmed");
+  assert.equal(bearishPattern.status, "confirmed");
+  assert.equal(bullishPattern.score, bearishPattern.score);
+  assert.equal(bullishPattern.volumeConfirmed, bearishPattern.volumeConfirmed);
+});
