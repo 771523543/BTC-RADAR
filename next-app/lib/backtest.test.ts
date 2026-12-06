@@ -4,7 +4,7 @@ import { runHistoricalBacktest, type BacktestCandle, type BacktestSignal } from 
 import { createInstantHistoricalSignalProvider } from "./historical-strategy";
 import { calculateLevels } from "./market";
 import { buildSharedTradeLevels } from "./trade-engine";
-import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isFreshBreakEntry, isPriceNearLevel, measureCandleCompression, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
+import { analyze, findCrossedLevel, hasDirectionalEntryTrigger, isDirectionalTrendAligned, isFreshBreakEntry, isPriceNearLevel, measureCandleCompression, pattern, resolveLevelEvidence, type BreakTracker, type C, type Data } from "./strategy-engine";
 
 const candles = (count: number, overrides: Record<number, Partial<BacktestCandle>> = {}): BacktestCandle[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -25,6 +25,18 @@ const longSignal: BacktestSignal = {
   takeProfit2: 102,
   riskPercent: 0.5,
 };
+
+test("higher-timeframe direction requires price confirmation beyond EMA20, not EMA order alone", () => {
+  const bullish = { ema20: 105, ema50: 100, direction: "صاعد" as const };
+  const bearish = { ema20: 95, ema50: 100, direction: "هابط" as const };
+  assert.equal(isDirectionalTrendAligned(bullish, 106, "LONG"), true);
+  assert.equal(isDirectionalTrendAligned(bullish, 104, "LONG"), false);
+  assert.equal(isDirectionalTrendAligned(bullish, 94, "SHORT"), false);
+  assert.equal(isDirectionalTrendAligned(bearish, 94, "SHORT"), true);
+  assert.equal(isDirectionalTrendAligned(bearish, 96, "SHORT"), false);
+  assert.equal(isDirectionalTrendAligned(bearish, 106, "LONG"), false);
+  assert.equal(isDirectionalTrendAligned(bullish, Number.NaN, "LONG"), false);
+});
 
 test("does not activate LONG or SHORT from scores or level proximity without a completed trigger", () => {
   const proximityOnly = {
