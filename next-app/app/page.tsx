@@ -1,80 +1,37 @@
 "use client";
-
-const placeholders = ["—", "—", "—", "—"];
-
-function MetricCard({ label }: { label: string }) {
-  return <div className="blank-metric"><span>{label}</span><strong>—</strong><small>لا توجد بيانات</small></div>;
-}
-
-function EmptyPanel({ title, children }: { title: string; children?: React.ReactNode }) {
-  return <section className="blank-panel"><div className="blank-panel-head"><h2>{title}</h2><span className="blank-tag">فارغ</span></div>{children ?? <div className="blank-empty">مساحة مخصصة للمحتوى</div>}</section>;
-}
-
-export default function Home() {
-  return (
-    <main className="blank-site" dir="rtl">
-      <div className="blank-container">
-        <header className="blank-header">
-          <div className="blank-brand">
-            <div className="blank-logo">₿</div>
-            <div><strong>BTC RADAR</strong><small>QUANT TERMINAL</small></div>
-          </div>
-          <div className="blank-header-actions"><span className="blank-status"><i /> غير متصل</span><span className="blank-outline">لوحة التحكم</span></div>
-        </header>
-
-        <section className="blank-hero">
-          <div><span className="blank-eyebrow">MARKET OVERVIEW</span><h1>لوحة مراقبة السوق</h1><p>واجهة العرض الرئيسية</p></div>
-          <div className="blank-tabs"><span className="active">BTC / USDT</span><span>15m</span><span>1h</span><span>4h</span></div>
-        </section>
-
-        <section className="blank-metrics">
-          <MetricCard label="السعر الحالي" />
-          <MetricCard label="التغير" />
-          <MetricCard label="حجم التداول" />
-          <MetricCard label="حالة السوق" />
-        </section>
-
-        <div className="blank-layout">
-          <div className="blank-main-column">
-            <EmptyPanel title="الرسم البياني · PRICE CHART">
-              <div className="blank-chart">
-                <div className="blank-chart-grid" />
-                <div className="blank-chart-center"><span>مساحة الرسم البياني</span><small>CHART AREA</small></div>
-                <div className="blank-chart-labels"><span>—</span><span>—</span><span>—</span><span>—</span></div>
-              </div>
-            </EmptyPanel>
-            <EmptyPanel title="تحليل السوق · MARKET ANALYSIS">
-              <div className="blank-metrics compact"><MetricCard label="الاتجاه العام" /><MetricCard label="قوة الحركة" /><MetricCard label="التذبذب" /></div>
-              <div className="blank-placeholder-lines"><i /><i /><i /></div>
-            </EmptyPanel>
-            <EmptyPanel title="مستويات الدعم والمقاومة · SUPPORT / RESISTANCE">
-              <div className="blank-two-col"><div className="blank-level"><b>المقاومة</b>{placeholders.map((x,i)=><span key={"r"+i}>—</span>)}</div><div className="blank-level support"><b>الدعم</b>{placeholders.map((x,i)=><span key={"s"+i}>—</span>)}</div></div>
-            </EmptyPanel>
-          </div>
-          <aside className="blank-side-column">
-            <EmptyPanel title="قرار السوق · MARKET SIGNAL">
-              <div className="blank-signal"><strong>—</strong><span>بانتظار البيانات</span></div>
-              <div className="blank-meter"><i /></div>
-              <div className="blank-two-col"><MetricCard label="LONG" /><MetricCard label="SHORT" /></div>
-            </EmptyPanel>
-            <EmptyPanel title="مؤشرات فنية · INDICATORS">
-              <div className="blank-stat-list">{["RSI","EMA 20","EMA 50","ATR 14","MACD"].map(x=><div key={x}><span>{x}</span><b>—</b></div>)}</div>
-            </EmptyPanel>
-            <EmptyPanel title="خطة التداول · TRADE PLAN">
-              <div className="blank-stat-list">{["نقطة الدخول","وقف الخسارة","الهدف الأول","الهدف الثاني"].map(x=><div key={x}><span>{x}</span><b>—</b></div>)}</div>
-              <div className="blank-wide-placeholder">مساحة مخصصة للخطة</div>
-            </EmptyPanel>
-          </aside>
-        </div>
-
-        <div className="blank-bottom-grid">
-          <EmptyPanel title="رادار الاختراق · BREAKOUT RADAR" />
-          <EmptyPanel title="إدارة المخاطر · RISK MANAGEMENT" />
-          <EmptyPanel title="سجل الأحداث · EVENT LOG" />
-          <EmptyPanel title="سجل الإشارات · SIGNAL HISTORY" />
-        </div>
-        <footer className="blank-footer"><span>BTC RADAR</span><span>DESIGN TEMPLATE</span></footer>
-      </div>
-    </main>
-  );
+import {useMemo,useState} from "react";
+import {analyzeLiquidity,analyzeTimeframe,scoreComponents,TIMEFRAMES,type TimeframeAnalysis,type MarketType,type LiquidityResult} from "@/lib/technical-analysis";
+import {fetchCandles,fetchSnapshot,type MarketSnapshot} from "@/lib/market-data";
+const DEFAULT=["15m","1h","4h","1d"];
+const f=(n:number|null|undefined,d=2)=>n==null||!Number.isFinite(n)?"غير متاح":n.toLocaleString("en-US",{maximumFractionDigits:d});
+const dt=(n:number|null|undefined)=>n?new Date(n).toLocaleString("ar",{dateStyle:"short",timeStyle:"medium"}):"غير متاح";
+function save(name:string,data:string,type:string){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
+function Box({title,children}:{title:string;children:React.ReactNode}){return <section className="panel"><div className="section-head"><h2>{title}</h2></div>{children}</section>}
+function Chart({a}:{a:TimeframeAnalysis|null}){const cs=a?.candles.slice(-100)??[];if(!cs.length)return <div className="analysis-empty">لا توجد شموع مكتملة لعرضها</div>;const hi=Math.max(...cs.map(x=>x.high)),lo=Math.min(...cs.map(x=>x.low)),rg=hi-lo||1,y=(v:number)=>300-(v-lo)/rg*280,step=900/cs.length;return <div className="analysis-chart-scroll"><svg viewBox="0 0 900 310" className="analysis-chart" role="img" aria-label="مخطط الشموع"><defs><pattern id="g" width="90" height="62" patternUnits="userSpaceOnUse"><path d="M90 0H0V62" fill="none" stroke="#26364b"/></pattern></defs><rect width="900" height="310" fill="url(#g)"/>{cs.map((c,i)=>{const up=c.close>=c.open,col=up?"#27c58b":"#f16b76",x=i*step+step*.2,w=Math.max(2,step*.6);return <g key={c.openTime}><line x1={x+w/2} x2={x+w/2} y1={y(c.high)} y2={y(c.low)} stroke={col}/><rect x={x} y={y(Math.max(c.open,c.close))} width={w} height={Math.max(1,Math.abs(y(c.open)-y(c.close)))} fill={col}><title>{new Date(c.openTime).toLocaleString()} · O:{c.open} H:{c.high} L:{c.low} C:{c.close}</title></rect></g>})}</svg></div>}
+export default function Home(){
+ const [symbol,S]=useState("BTCUSDT"),[market,M]=useState<MarketType>("spot"),[selected,T]=useState(DEFAULT),[count,C]=useState(300),[qty,Q]=useState(""),[active,A]=useState("1h"),[busy,B]=useState(false),[error,E]=useState(""),[results,R]=useState<TimeframeAnalysis[]>([]),[snapshot,P]=useState<MarketSnapshot|null>(null),[liq,L]=useState<LiquidityResult|null>(null),[updated,U]=useState<number|null>(null);
+ const score=useMemo(()=>scoreComponents(results,liq??({available:false,score:null} as LiquidityResult)),[results,liq]),activeResult=results.find(x=>x.timeframe===active)??results.find(x=>x.status==="ready")??null,patterns=results.flatMap(x=>x.patterns.map(p=>({...p,tf:x.label})));
+ const toggle=(id:string)=>T(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
+ async function run(){const s=symbol.trim().toUpperCase();if(!/^[A-Z0-9]{5,20}$/.test(s)){E("أدخل رمزًا صحيحًا مثل BTCUSDT");return;}if(!selected.length){E("اختر إطارًا زمنيًا واحدًا على الأقل");return;}const q=qty.trim()?Number(qty):null;if(qty.trim()&&(!Number.isFinite(q)||q!<=0)){E("الكمية الافتراضية يجب أن تكون رقمًا موجبًا");return;}B(true);E("");R([]);try{const snap=await fetchSnapshot(s,market,q);P(snap);const out=await Promise.all(selected.map(async id=>{const tf=TIMEFRAMES.find(x=>x.id===id)!;try{return analyzeTimeframe(await fetchCandles(s,market,tf.interval,count),tf);}catch(e){return {timeframe:id,label:tf.label,group:tf.group,status:id==="1s"?"unsupported":"error",dataQuality:{status:"error",warnings:[e instanceof Error?e.message:"تعذر جلب البيانات"],missingData:["OHLCV"]},lastCandleTime:null,price:null,trend:null,trendScore:null,momentumScore:null,volumeScore:null,liquidityScore:null,volatilityScore:null,indicators:null,supportZones:[],resistanceZones:[],patterns:[],positiveFactors:[],conflictingFactors:[],candles:[]} as TimeframeAnalysis;}}));R(out);L(analyzeLiquidity(snap.book,snap.trades,q,snap.price??0));U(Date.now());if(!snap.price)E("تعذر جلب السعر الحالي. راجع تحذيرات المصدر.");}catch(e){E(e instanceof Error?e.message:"تعذر إكمال التحليل");}finally{B(false);}}
+ const json=()=>({asset:symbol.toUpperCase(),market,last_update:updated?new Date(updated).toISOString():null,data_quality:{status:results.every(x=>x.status==="ready")?"complete":"partial",missing_data:results.filter(x=>x.status!=="ready").map(x=>x.label+": "+x.dataQuality.missingData.join(",")),warnings:[...(snapshot?.warnings??[]),...results.flatMap(x=>x.dataQuality.warnings)]},overall_score:score.overall,score_label:"درجة التوافق الفني",components:score.components,timeframes:Object.fromEntries(results.map(x=>[x.timeframe,{...x,candles:undefined}])),liquidity:liq,support_zones:results.flatMap(x=>x.supportZones),resistance_zones:results.flatMap(x=>x.resistanceZones),candlestick_patterns:patterns,indicators:Object.fromEntries(results.map(x=>[x.timeframe,x.indicators])),positive_factors:results.flatMap(x=>x.positiveFactors),conflicting_factors:results.flatMap(x=>x.conflictingFactors),risk_warnings:["التحليل الفني غير مضمون","الأداة لا تنفذ صفقات","الرافعة تضخم الخسائر وقد تؤدي إلى التصفية"],raw:{snapshot,selected_timeframes:selected,candle_count:count}});
+ return <main className="shell analysis-shell" dir="rtl">
+ <header className="topbar"><a className="brand" href="#"><span className="brand-icon">₿</span><span><b>BTC RADAR</b><small>TECHNICAL ANALYSIS · READ ONLY</small></span></a><span className={snapshot?.connection==="online"?"connection online":"connection offline"}><i/>{snapshot?.connection==="online"?"متصل بالمصدر":snapshot?"اتصال جزئي":"لم يبدأ الاتصال"}</span><button className="refresh" disabled={busy} onClick={run}>{busy?"جارٍ التحليل…":"↻ تحديث / تحليل"}</button></header>
+ <section className="hero"><div><div className="eyebrow">MARKET RESEARCH WORKSPACE</div><h1>منصة التحليل الفني <span>READ ONLY</span></h1><p>بيانات فعلية، مؤشرات قابلة للفحص، ودرجات توافق غير تنبؤية.</p></div><div className="readonly-chip">◉ قراءة وتحليل فقط · لا تنفذ صفقات</div></section>
+ <Box title="إعداد التحليل"><div className="analysis-controls"><label>رمز الأصل<input value={symbol} onChange={e=>S(e.target.value.toUpperCase())}/></label><label>نوع السوق<select value={market} onChange={e=>M(e.target.value as MarketType)}><option value="spot">Spot</option><option value="futures">Futures · USDⓈ-M</option></select></label><label>عدد الشموع<select value={count} onChange={e=>C(Number(e.target.value))}>{[100,300,500,1000].map(n=><option key={n}>{n}</option>)}</select></label><label>كمية افتراضية للانزلاق<input type="number" min="0" value={qty} onChange={e=>Q(e.target.value)} placeholder="اختياري"/></label><button className="primary-action" onClick={run} disabled={busy}>{busy?"جارٍ جلب البيانات…":"ابدأ التحليل"}</button></div><div className="timeframe-picker"><div className="timeframe-title"><b>الإطارات الزمنية</b><button onClick={()=>T(selected.length===TIMEFRAMES.length?[]:TIMEFRAMES.map(x=>x.id))}>{selected.length===TIMEFRAMES.length?"إلغاء الكل":"اختيار الجميع"}</button></div><div className="timeframe-options">{TIMEFRAMES.map(t=><label key={t.id} className={selected.includes(t.id)?"chosen":""}><input type="checkbox" checked={selected.includes(t.id)} onChange={()=>toggle(t.id)}/>{t.label}</label>)}</div><small className="warning-text">شموع 1 ثانية غير مدعومة من Binance Klines العامة؛ لن تُستبدل ببيانات تقديرية.</small></div>{error&&<div className="error-banner">{error}</div>}</Box>
+ <div className="analysis-toolbar"><span>آخر تحديث: <b>{dt(updated)}</b></span><span>المصدر: <b>{snapshot?.source??"لم يتم الاتصال"}</b></span><div><button disabled={!updated} onClick={()=>save("BTC-RADAR-"+symbol+".json",JSON.stringify(json(),null,2),"application/json")}>تصدير JSON</button><button disabled={!updated} onClick={()=>save("BTC-RADAR-"+symbol+"-report.txt","تقرير فني للقراءة فقط\nالأصل: "+symbol+"\nدرجة التوافق: "+f(score.overall)+"\n"+results.map(x=>x.label+": "+(x.trend??x.status)+" | "+x.dataQuality.warnings.join("، ")).join("\n")+"\nلا يمثل هذا التقرير توصية أو توقعًا.","text/plain;charset=utf-8")}>تصدير التقرير</button></div></div>
+ <section className="summary-grid"><div className="panel"><span className="muted">السعر الحالي · {symbol}</span><strong>{f(snapshot?.price,snapshot?.price&&snapshot.price<1?6:2)}</strong><span className={snapshot?.changePct==null?"muted":snapshot.changePct>=0?"positive":"negative"}>{snapshot?.changePct==null?"التغير غير متاح":f(snapshot.changePct)+"%"}</span></div><div className="panel score-summary"><span className="muted">درجة التوافق الفني</span><strong>{f(score.overall,1)}<small>/100</small></strong><span>تغطية الأوزان: {score.coverage}%</span><p>ليست احتمالًا سعريًا أو نسبة نجاح.</p></div><div className="panel"><span className="muted">حجم التداول 24 ساعة</span><strong className="small-value">{f(snapshot?.quoteVolume,0)} USDT</strong><span className="muted">بيانات المصدر</span></div><div className="panel"><span className="muted">Futures · التمويل</span><strong className="small-value">{market==="futures"?f(snapshot?.fundingRate,6):"غير مطلوب"}</strong><span className="muted">الفائدة المفتوحة: {market==="futures"?f(snapshot?.openInterest):"—"}</span></div></section>
+ <div className="analysis-columns"><div className="analysis-main">
+ <Box title="مخطط الشموع اليابانية · K-LINE"><div className="chart-select">{results.filter(x=>x.status==="ready").map(x=><button key={x.timeframe} className={active===x.timeframe?"selected":""} onClick={()=>A(x.timeframe)}>{x.label}</button>)}</div><Chart a={activeResult}/><p className="muted tiny">آخر 100 شمعة مغلقة. الألوان تصف إغلاق الشمعة ولا تعني توصية.</p></Box>
+ <Box title="مقارنة الإطارات الزمنية"><div className="table-scroll"><table><thead><tr><th>الإطار</th><th>الفئة</th><th>الاتجاه</th><th>الاتجاه /100</th><th>الزخم</th><th>الحجم</th><th>آخر شمعة</th><th>الحالة</th></tr></thead><tbody>{results.map(x=><tr key={x.timeframe}><td>{x.label}</td><td>{x.group==="long"?"طويل":x.group==="medium"?"متوسط":"قصير"}</td><td>{x.trend??"—"}</td><td>{f(x.trendScore,1)}</td><td>{f(x.momentumScore,1)}</td><td>{f(x.volumeScore,1)}</td><td>{dt(x.lastCandleTime)}</td><td>{x.status==="ready"?"مكتمل":x.status==="unsupported"?"غير مدعوم":x.status==="insufficient"?"غير كافٍ":"خطأ"}</td></tr>)}</tbody></table></div></Box>
+ <Box title="المؤشرات الفنية"><div className="indicator-grid">{activeResult?.indicators?Object.entries({"EMA 20":activeResult.indicators.ema20,"EMA 50":activeResult.indicators.ema50,"EMA 200":activeResult.indicators.ema200,"SMA 20":activeResult.indicators.sma20,"RSI 14":activeResult.indicators.rsi14,"MACD":activeResult.indicators.macd.value,"MACD Signal":activeResult.indicators.macd.signal,"MACD Histogram":activeResult.indicators.macd.histogram,"ADX 14":activeResult.indicators.adx14,"ATR 14":activeResult.indicators.atr14,"Bollinger Upper":activeResult.indicators.bollinger.upper,"Bollinger Middle":activeResult.indicators.bollinger.middle,"Bollinger Lower":activeResult.indicators.bollinger.lower,"VWAP":activeResult.indicators.vwap,"متوسط الحجم":activeResult.indicators.averageVolume,"الحجم/المتوسط":activeResult.indicators.volumeRatio,"أعلى 50 شمعة":activeResult.indicators.highest,"أدنى 50 شمعة":activeResult.indicators.lowest,"التغير %":activeResult.indicators.changePct,"ATR النسبي %":activeResult.indicators.rangePct,"التقلب التاريخي %":activeResult.indicators.volatilityPct}).map(([k,v])=><div key={k}><span>{k}</span><b>{f(v,4)}</b></div>):<div className="analysis-empty">بيانات غير كافية لحساب المؤشرات.</div>}</div></Box>
+ <Box title="مناطق الدعم والمقاومة"><div className="zones-grid"><div><h3 className="positive">الدعم</h3>{(activeResult?.supportZones??[]).map((z,i)=><div className="zone-row" key={i}><b>{f(z.low,4)} – {f(z.high,4)}</b><span>القوة {z.strength}/100 · اختبارات {z.tests}</span><small>المسافة {f(z.distancePct,2)}% · {z.warning??"منطقة مستخرجة من القمم والقيعان"}</small></div>)}</div><div><h3 className="negative">المقاومة</h3>{(activeResult?.resistanceZones??[]).map((z,i)=><div className="zone-row resistance-zone" key={i}><b>{f(z.low,4)} – {f(z.high,4)}</b><span>القوة {z.strength}/100 · اختبارات {z.tests}</span><small>المسافة {f(z.distancePct,2)}% · {z.warning??"منطقة مستخرجة من القمم والقيعان"}</small></div>)}</div></div></Box>
+ </div><aside className="analysis-side">
+ <Box title="تفصيل درجة التوافق">{Object.entries(score.components).map(([k,v])=><div className="score-row" key={k}><div><span>{{trend:"الاتجاه",momentum:"الزخم",volume:"الحجم",liquidity:"السيولة",levels:"الدعم والمقاومة",candles:"الشموع",volatility:"التقلب"}[k]}</span><small>{v.weight}%</small><b>{f(v.score,1)}</b></div><div className="score-track"><i style={{width:v.score==null?"0%":v.score+"%"}}/></div></div>)}<p className="muted tiny">الأوزان المفقودة لا تُخمن؛ يعاد تطبيع الأوزان المتاحة وتظهر تغطيتها أعلاه.</p></Box>
+ <Box title="تحليل السيولة"><div className="liquidity-score"><strong>{f(liq?.score,1)}</strong><span>{liq?.level??"غير متاح"}</span></div><div className="stat-list">{[["السبريد %",liq?.spreadPct==null?null:f(liq.spreadPct,5)],["عمق الطلب القريب",liq?.nearBidValue==null?null:f(liq.nearBidValue,0)],["عمق العرض القريب",liq?.nearAskValue==null?null:f(liq.nearAskValue,0)],["توازن العمق",liq?.imbalance==null?null:f(liq.imbalance,3)],["الأوامر الكبيرة",liq?.largeOrders],["حجم الصفقات",liq?.recentTradeVolume==null?null:f(liq.recentTradeVolume,4)],["انزلاق الكمية %",liq?.slippagePct==null?null:f(liq.slippagePct,5)]].map(([k,v])=><div key={String(k)}><span>{k}</span><b>{v==null?"غير متاح":v}</b></div>)}</div>{liq?.warnings.map((w,i)=><p className="warning-text" key={i}>{w}</p>)}</Box>
+ <Box title="نماذج الشموع">{patterns.length?patterns.map((p,i)=><div className="pattern-item" key={i}><b>{p.name}</b><span>{p.tf} · {p.direction==="bullish"?"ميل إيجابي وصفي":p.direction==="bearish"?"ميل سلبي وصفي":"محايد"} · {p.strength}/100</span><small>{p.warning}</small></div>):<div className="analysis-empty">لم يرصد نموذج مكتمل في البيانات المختارة.</div>}</Box>
+ <Box title="حالة البيانات والتحذيرات"><div className="stat-list"><div><span>المصدر</span><b>{snapshot?.source??"غير متصل"}</b></div><div><span>الاتصال</span><b>{snapshot?.connection??"لم يبدأ"}</b></div><div><span>آخر تحديث</span><b>{dt(updated)}</b></div><div><span>إطارات مكتملة</span><b>{results.filter(x=>x.status==="ready").length}/{results.length}</b></div></div>{snapshot?.warnings.map((w,i)=><p className="warning-text" key={"s"+i}>{w}</p>)}{results.map(x=><React.Fragment key={x.timeframe}>{x.dataQuality.warnings.map((w,i)=><p className="warning-text" key={i}>{x.label}: {w}</p>)}{x.status!=="ready"&&<p className="warning-text">{x.label}: {x.dataQuality.missingData.join("، ")||x.status}</p>}</React.Fragment>)}</Box>
+ <Box title="العوامل المؤيدة والمتعارضة"><h3 className="positive">عوامل داعمة</h3>{results.flatMap(x=>x.positiveFactors.map((v,i)=><p className="factor-line" key={"p"+x.timeframe+i}>+ {x.label}: {v}</p>))}<h3 className="warning-text">عوامل متعارضة</h3>{results.flatMap(x=>x.conflictingFactors.map((v,i)=><p className="factor-line" key={"c"+x.timeframe+i}>! {x.label}: {v}</p>))}</Box>
+ </aside></div>
+ <Box title="السلامة وحدود الاستخدام"><p className="muted">الأداة للقراءة والتحليل فقط ولا تحتوي على مفاتيح تداول أو وظائف إرسال أوامر. لا تقدم توصية شراء أو بيع أو توقعًا سعريًا أو أهدافًا أو نقاط دخول ووقف خسارة. درجة التوافق الفني تقيس توافق المؤشرات المتاحة ولا تمثل احتمالًا أو نسبة نجاح. التحليل الفني غير مضمون. الرافعة في العقود الآجلة تضخم الخسائر وقد تؤدي إلى التصفية.</p></Box>
+ <footer className="analysis-footer">BTC RADAR · READ ONLY · Binance Public REST · آخر تحديث {dt(updated)}</footer></main>;
 }
