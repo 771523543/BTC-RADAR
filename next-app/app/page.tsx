@@ -1,5 +1,5 @@
 "use client";
-import {useMemo,useState} from "react";
+import React,{useMemo,useState} from "react";
 import {analyzeLiquidity,analyzeTimeframe,scoreComponents,TIMEFRAMES,type TimeframeAnalysis,type MarketType,type LiquidityResult} from "@/lib/technical-analysis";
 import {fetchCandles,fetchSnapshot,type MarketSnapshot} from "@/lib/market-data";
 const DEFAULT=["15m","1h","4h","1d"];
