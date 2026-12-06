@@ -19,7 +19,7 @@ function candles(n=260) {
 const tf=core.TIMEFRAMES.find(x=>x.id==="1m");
 test("SMA and EMA return deterministic values",()=>{
   assert.equal(core.sma([1,2,3,4,5],3),4);
-  assert.ok(Math.abs(core.ema([1,2,3,4,5],3)-4)>0);
+  assert.equal(core.ema([1,2,3,4,5],3),4);
   assert.equal(core.sma([1,2],3),null);
 });
 test("RSI stays within 0..100 and handles monotonic rises",()=>{
