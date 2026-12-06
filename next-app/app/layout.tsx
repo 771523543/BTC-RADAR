@@ -4,8 +4,8 @@ import PwaRegister from "./pwa-register";
 import InstallApp from "./install-app";
 
 export const metadata: Metadata = {
-  title: "BTC RADAR | رادار البيتكوين",
-  description: "منصة عربية لمراقبة وتحليل BTCUSDT ببيانات Binance المباشرة.",
+  title: "BTC RADAR | منصة التحليل الفني",
+  description: "منصة عربية للتحليل الفني متعدد الإطارات ببيانات السوق العامة من Binance، للقراءة فقط دون تنفيذ صفقات.",
   applicationName: "BTC RADAR",
   manifest: "/BTC-RADAR/manifest.json",
   appleWebApp: {

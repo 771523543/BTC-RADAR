@@ -1,0 +1,37 @@
+name: BTC RADAR analysis checks
+
+on:
+  pull_request:
+    paths:
+      - "next-app/**"
+      - ".github/workflows/analysis-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "next-app/**"
+      - ".github/workflows/analysis-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: next-app/package.json
+      - name: Install dependencies
+        working-directory: next-app
+        run: npm install
+      - name: Run technical analysis unit tests
+        working-directory: next-app
+        run: npm test
+      - name: Provide existing public model asset
+        run: cp btc-weights.json next-app/public/btc-weights.json
+      - name: Build static Next.js export
+        working-directory: next-app
+        run: npm run build
