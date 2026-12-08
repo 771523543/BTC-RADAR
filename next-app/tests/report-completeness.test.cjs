@@ -39,5 +39,5 @@ test("acceptance: score breakdown preserves existing components and their weight
 
 test("acceptance: quality is not complete when missing candle count is unknown or nonzero", () => {
   assert.match(page, /missingCandles===0/);
-  assert.match(page, /missingCandles:q\.missingCandles/);
+  assert.match(analysis, /missingCandles:q\.missingCandles/);
 });
