@@ -76,9 +76,9 @@ export async function fetchSnapshot(symbol: string, market: MarketType, _quantit
   const unavailableMap: [string, unknown][] = [
     ["السعر الحالي للعقد", price], ["التغير خلال 24 ساعة", finiteOrNull(ticker?.priceChangePercent)],
     ["حجم تداول العقود الآجلة خلال 24 ساعة", finiteOrNull(ticker?.quoteVolume)],
-    ["Mark Price", markPrice], ["Index Price", indexPrice], ["Funding Rate", fundingRate],
+    ["Mark Price", markPrice], ["Index Price", indexPrice], ["Funding Rate", fundingRate], ["Basis", markPrice !== null && indexPrice !== null ? markPrice-indexPrice : null],
     ["وقت التمويل القادم", finiteOrNull(premium?.nextFundingTime)], ["فترة التمويل", finiteOrNull(fundingConfig?.fundingIntervalHours)], ["Open Interest", openInterest],
-    ["نوع العقد", contract?.contractType], ["حالة العقد", contract?.status],
+    ["نوع العقد", contract?.contractType], ["حالة العقد", contract?.status], ["دفتر أوامر Futures", bookRaw?.bids?.length && bookRaw?.asks?.length ? "available" : null], ["صفقات Futures الأخيرة", tradesRaw?.length ? "available" : null],
   ];
   unavailableMap.forEach(([name, value]) => { if (value === null || value === undefined || value === "") unavailableFields.push(name); });
   const bids = (bookRaw?.bids ?? []).map((x: any[]) => ({ price: Number(x[0]), quantity: Number(x[1]) })).filter((x: BookLevel) => Number.isFinite(x.price) && Number.isFinite(x.quantity));
