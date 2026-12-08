@@ -4,7 +4,8 @@ import {analyzeLiquidity,analyzeTimeframe,scoreComponents,TIMEFRAMES,type Timefr
 import {fetchCandles,fetchSnapshot,type MarketSnapshot} from "@/lib/market-data";
 const DEFAULT=["15m","1h","4h","1d"];
 const f=(n:number|null|undefined,d=2)=>n==null||!Number.isFinite(n)?"غير متاح":n.toLocaleString("en-US",{maximumFractionDigits:d});
-const sg=(n:number|null|undefined)=>n?new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Singapore",dateStyle:"medium",timeStyle:"medium",hour12:false}).format(new Date(n))+" Asia/Singapore (UTC+8)":"غير متاح";\nconst dt=sg;
+const sg=(n:number|null|undefined)=>n?new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Singapore",dateStyle:"medium",timeStyle:"medium",hour12:false}).format(new Date(n))+" Asia/Singapore (UTC+8)":"غير متاح";
+const dt=sg;
 const iso=(n:number|null|undefined)=>n?new Date(n).toISOString():"غير متاح";
 function save(name:string,data:string,type:string){const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
 function Box({title,children}:{title:string;children:React.ReactNode}){return <section className="panel"><div className="section-head"><h2>{title}</h2></div>{children}</section>}
