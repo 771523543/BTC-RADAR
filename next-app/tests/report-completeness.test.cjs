@@ -5,6 +5,7 @@ const path = require("node:path");
 
 const page = fs.readFileSync(path.join(__dirname, "../app/page.tsx"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "../app/globals.css"), "utf8");
+const analysis = fs.readFileSync(path.join(__dirname, "../lib/technical-analysis.ts"), "utf8");
 
 test("acceptance: timeframe report renders every returned timeframe, not a truncated subset", () => {
   assert.match(page, /results\.map\(x=><tr key=\{x\.timeframe\}/);
