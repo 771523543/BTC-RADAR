@@ -57,3 +57,16 @@ test("missing order-book data cannot produce a liquidity score",()=>{
   const score=core.scoreComponents([a],{available:false,score:null});
   assert.equal(score.components.liquidity.score,null);
 });
+
+test("one-second interval is not selectable for Futures",()=>{
+  assert.equal(core.TIMEFRAMES.some(x=>x.id==="1s"),false);
+});
+test("missing candle count is reported instead of hidden",()=>{
+  const data=candles(80);
+  const result=core.validateCandles(data.filter((_,i)=>i!==40),tf);
+  assert.equal(result.missingCandles,1);
+});
+test("missing Futures order book does not turn order count into zero",()=>{
+  const result=core.analyzeLiquidity(null,null,null,100);
+  assert.equal(result.largeOrders,null);
+});
