@@ -454,3 +454,30 @@ footer{color:var(--muted)}
 .score-evidence{display:block;color:#8494aa;font-size:9px;line-height:1.6;margin-top:5px}
 
 .mtf-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.mtf-summary>div{display:grid;gap:5px;background:#0b1524;border:1px solid #1d2a3d;border-radius:9px;padding:12px}.mtf-summary small,.mtf-summary span{font-size:9px;color:var(--muted)}.mtf-summary b{font-size:14px;color:#e7bd68}@media(max-width:560px){.mtf-summary{grid-template-columns:1fr}}
+
+
+/* BTC RADAR Futures — consistent light cards and controls */
+.analysis-shell{--a-bg:#f3f6fb;--a-panel:#ffffff}
+.analysis-shell .panel,.analysis-shell .summary-grid>.panel{background:#fff;border-color:#dce4ef;color:#172338;box-shadow:0 5px 22px #263b590d}
+.analysis-shell .analysis-controls input,.analysis-shell .analysis-controls select,.analysis-shell .analysis-toolbar button,.analysis-shell .timeframe-title button,.analysis-shell .chart-select button,.analysis-shell .timeframe-options label{background:#fff;color:#344256;border-color:#dce4ef}
+.analysis-shell .analysis-controls input:focus,.analysis-shell .analysis-controls select:focus{outline:none;border-color:#9bbbe9;box-shadow:0 0 0 3px #e7f0ff}
+.analysis-shell .timeframe-options label.chosen,.analysis-shell .chart-select button.selected{background:#e7f0ff;color:#205ca8;border-color:#9bbbe9}
+.analysis-shell .primary-action{background:#e7f0ff;color:#205ca8;border-color:#9bbbe9}
+.analysis-shell .analysis-toolbar b,.analysis-shell .stat-list b,.analysis-shell .indicator-grid b,.analysis-shell .mtf-summary b,.analysis-shell .pattern-item b,.analysis-shell .score-row span,.analysis-shell .factor-line,.analysis-shell td{color:#26364b}
+.analysis-shell .analysis-chart-scroll,.analysis-shell .chart-wrap{background:#f8fafd;border-color:#dce4ef}
+.analysis-shell .analysis-chart-scroll svg defs path{stroke:#e1e8f1}
+.analysis-shell th{color:#596a80;background:#f1f5fa;border-color:#e1e8f1}
+.analysis-shell td{border-color:#e6ebf2}
+.analysis-shell .indicator-grid>div,.analysis-shell .mtf-summary>div,.analysis-shell .liquidity-score,.analysis-shell .trend-grid>div{background:#f7f9fc;border-color:#e0e7f0}
+.analysis-shell .zones-grid .zone-row{background:#f0faf5;border-color:#c9e9da}
+.analysis-shell .zones-grid .zone-row b{color:#087a56}
+.analysis-shell .zones-grid .zone-row.resistance-zone{background:#fff3f4;border-color:#f0cbd1}
+.analysis-shell .zones-grid .zone-row.resistance-zone b{color:#bd3548}
+.analysis-shell .score-track{background:#e7edf4}
+.analysis-shell .liquidity-score strong,.analysis-shell .score-row b,.analysis-shell .score-summary>strong,.analysis-shell .pattern-item b{color:#946716}
+.analysis-shell .stat-list>div,.analysis-shell .pattern-item,.analysis-shell .analysis-footer{border-color:#e6ebf2}
+.analysis-shell .error-banner{background:#fff0f1;border-color:#f2c3c9;color:#a52f40}
+.analysis-shell .warning-text{color:#946716}
+.analysis-shell .readonly-chip{background:#e9f8f1;border-color:#a9dfc9;color:#087a56}
+.analysis-shell .score-evidence{color:#68778d}
+.analysis-shell .analysis-empty{background:#f8fafd;border-color:#dce4ef}
