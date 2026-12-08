@@ -44,8 +44,8 @@ export async function fetchCandles(symbol: string, market: MarketType, interval:
   if (symbol !== SYMBOL || market !== "futures") throw new Error("هذه الأداة مخصصة لتحليل عقود Bitcoin Futures (BTCUSDT) فقط.");
   if (interval === "1s") throw new Error("إطار 1 ثانية غير مدعوم في واجهة Binance USDⓈ-M Futures Klines؛ لم يتم استبداله بإطار آخر.");
   if (!Number.isInteger(limit) || limit !== 300) throw new Error("يجب تحميل 300 شمعة Futures فعلية لكل إطار.");
-  const rows = await getJson<any[]>("/fapi/v1/klines?symbol=BTCUSDT&interval=" + encodeURIComponent(interval) + "&limit=300");
-  return rows.map(r => ({
+  const rows = await getJson<any[]>("/fapi/v1/klines?symbol=BTCUSDT&interval=" + encodeURIComponent(interval) + "&limit=301");
+  return rows.filter(r => Number(r[6]) < Date.now()).slice(-300).map(r => ({
     openTime: Number(r[0]), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]),
     close: Number(r[4]), volume: Number(r[5]), closeTime: Number(r[6]),
     quoteVolume: Number(r[7]), trades: Number(r[8]),
@@ -86,7 +86,7 @@ export async function fetchSnapshot(symbol: string, market: MarketType, _quantit
     symbol: SYMBOL, market: "futures", contractType: contract?.contractType ?? null, contractStatus: contract?.status ?? null,
     quoteAsset: "USDT", price, changePct: finiteOrNull(ticker?.priceChangePercent), quoteVolume: finiteOrNull(ticker?.quoteVolume),
     markPrice, indexPrice, fundingRate, nextFundingTime: finiteOrNull(premium?.nextFundingTime), openInterest, basis,
-    priceUpdatedAt: ticker ? Date.now() : null, premiumUpdatedAt: premium?.time ? Number(premium.time) : premium ? Date.now() : null,
+    priceUpdatedAt: ticker ? finiteOrNull(ticker.closeTime) ?? Date.now() : null, premiumUpdatedAt: premium?.time ? Number(premium.time) : premium ? Date.now() : null,
     openInterestUpdatedAt: oi ? Date.now() : null, contractUpdatedAt: contract ? Date.now() : null,
     book: bids.length && asks.length ? { bids, asks } : null, trades,
     updatedAt: Date.now(), source: "Binance USDⓈ-M Futures REST · fapi.binance.com",
