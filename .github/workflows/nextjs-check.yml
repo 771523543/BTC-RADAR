@@ -3,6 +3,7 @@ name: Next.js migration build
 on:
   push:
     branches:
+      - main
       - nextjs-migration
       - fix/shared-trade-engine-stage-1
     paths:
@@ -30,5 +31,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Run analysis unit tests
+        run: npm test
       - name: Build Next.js app
         run: npm run build
