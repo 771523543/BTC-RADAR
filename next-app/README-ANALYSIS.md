@@ -1,8 +1,8 @@
 # BTC RADAR — Read-only Technical Analysis
 
-Arabic, browser-based technical-analysis workspace. The application is designed for **market-data reading and analysis only**. It contains no trading credentials, order endpoints, or buy/sell execution code.
+Arabic, browser-based technical-analysis workspace restricted to **Bitcoin BTCUSDT USDT-M Futures only**. The application is designed for **market-data reading and analysis only**. It contains no trading credentials, order endpoints, or buy/sell execution code.
 
-## Current implementation
+## Current implementation\n\n- Product identity: `Bitcoin Futures Technical Analysis — BTCUSDT`.\n- Data contract: Bitcoin / BTCUSDT / USDT-M Futures / USDT quote asset only.\n- Score formula and weights are preserved; the score is a descriptive agreement measure, not a price probability, success rate, or forecast.\n
 
 - Binance public REST adapter for Spot and USDⓈ-M Futures.
 - Symbol input, market selection, candle count (100–1000), optional hypothetical base-asset quantity, and selectable timeframes.
@@ -12,7 +12,7 @@ Arabic, browser-based technical-analysis workspace. The application is designed 
 - EMA 20/50/200, SMA 20, Wilder RSI 14, MACD, ADX, ATR, Bollinger Bands, loaded-window VWAP, volume average/ratio, recent high/low, change, ATR range and per-candle realized volatility.
 - Swing-high/low clustering into support/resistance zones, candle-pattern scanning, multi-timeframe comparison, and weighted technical-confluence score.
 - Current order-book snapshot, best bid/ask-derived spread, near-mid depth, depth imbalance, recent trades, and optional hypothetical buy-side book-walk slippage estimate.
-- Futures funding rate and open interest when the public endpoint responds.
+- Futures funding rate, next funding time, open interest, mark price, index price, basis, contract type/status, 24-hour Futures turnover, and source/update timestamps when public endpoints respond. Missing fields remain unavailable; no Spot or synthetic fallback is used.
 - JSON and text report exports.
 - Unit tests using Node's built-in test runner and the installed TypeScript compiler.
 
