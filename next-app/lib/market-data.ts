@@ -46,7 +46,9 @@ export async function fetchCandles(symbol: string, market: MarketType, interval:
   if (interval === "1s") throw new Error("إطار 1 ثانية غير مدعوم في واجهة Binance USDⓈ-M Futures Klines؛ لم يتم استبداله بإطار آخر.");
   if (!Number.isInteger(limit) || limit !== 300) throw new Error("يجب تحميل 300 شمعة Futures فعلية لكل إطار.");
   const rows = await getJson<any[]>("/fapi/v1/klines?symbol=BTCUSDT&interval=" + encodeURIComponent(interval) + "&limit=301");
-  return rows.filter(r => Number(r[6]) < Date.now()).slice(-300).map(r => ({
+  const closedRows = rows.filter(r => Number(r[6]) < Date.now()).slice(-300);
+  if (closedRows.length !== 300) throw new Error("وصل " + closedRows.length + " شمعة مغلقة فقط؛ المطلوب 300 من Binance Futures. لم تُستكمل البيانات تقديريًا.");
+  return closedRows.map(r => ({
     openTime: Number(r[0]), open: Number(r[1]), high: Number(r[2]), low: Number(r[3]),
     close: Number(r[4]), volume: Number(r[5]), closeTime: Number(r[6]),
     quoteVolume: Number(r[7]), trades: Number(r[8]),
