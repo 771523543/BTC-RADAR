@@ -13,12 +13,13 @@ export type MarketSnapshot = {
   indexPrice: number | null;
   fundingRate: number | null;
   nextFundingTime: number | null;
+  fundingIntervalHours: number | null;
   openInterest: number | null;
   basis: number | null;
   priceUpdatedAt: number | null;
   premiumUpdatedAt: number | null;
-  openInterestUpdatedAt: number | null;
-  contractUpdatedAt: number | null;
+  openInterestFetchedAt: number | null;
+  contractFetchedAt: number | null;
   book: { bids: BookLevel[]; asks: BookLevel[] } | null;
   trades: { price: number; quantity: number; time: number }[] | null;
   updatedAt: number;
@@ -41,7 +42,7 @@ const finiteOrNull = (value: unknown): number | null => {
 };
 
 export async function fetchCandles(symbol: string, market: MarketType, interval: string, limit: number): Promise<Candle[]> {
-  if (symbol !== SYMBOL || market !== "futures") throw new Error("هذه الأداة مخصصة لتحليل عقود Bitcoin Futures (BTCUSDT) فقط.");
+  if (symbol !== SYMBOL || market !== "futures") throw new Error("هذه الأداة مخصصة لتحليل عقود Bitcoin Futures ‏(BTCUSDT) فقط.");
   if (interval === "1s") throw new Error("إطار 1 ثانية غير مدعوم في واجهة Binance USDⓈ-M Futures Klines؛ لم يتم استبداله بإطار آخر.");
   if (!Number.isInteger(limit) || limit !== 300) throw new Error("يجب تحميل 300 شمعة Futures فعلية لكل إطار.");
   const rows = await getJson<any[]>("/fapi/v1/klines?symbol=BTCUSDT&interval=" + encodeURIComponent(interval) + "&limit=301");
@@ -56,15 +57,17 @@ export async function fetchSnapshot(symbol: string, market: MarketType, _quantit
   if (symbol !== SYMBOL || market !== "futures") throw new Error("هذه الأداة مخصصة لتحليل عقود Bitcoin Futures (BTCUSDT) فقط.");
   const warnings: string[] = [];
   const unavailableFields: string[] = [];
-  const [ticker, premium, oi, exchange, bookRaw, tradesRaw] = await Promise.all([
+  const [ticker, premium, oi, exchange, fundingInfo, bookRaw, tradesRaw] = await Promise.all([
     getJson<any>("/fapi/v1/ticker/24hr?symbol=BTCUSDT").catch(e => { warnings.push("ملخص Futures غير متاح: " + e.message); return null; }),
     getJson<any>("/fapi/v1/premiumIndex?symbol=BTCUSDT").catch(e => { warnings.push("Mark/Index/Funding غير متاح: " + e.message); return null; }),
     getJson<any>("/fapi/v1/openInterest?symbol=BTCUSDT").catch(e => { warnings.push("الفائدة المفتوحة غير متاحة: " + e.message); return null; }),
     getJson<any>("/fapi/v1/exchangeInfo").catch(e => { warnings.push("بيانات مواصفات العقد غير متاحة: " + e.message); return null; }),
+    getJson<any[]>("/fapi/v1/fundingInfo").catch(e => { warnings.push("فترة التمويل غير متاحة: " + e.message); return null; }),
     getJson<any>("/fapi/v1/depth?symbol=BTCUSDT&limit=100").catch(e => { warnings.push("دفتر Futures غير متاح: " + e.message); return null; }),
     getJson<any[]>("/fapi/v1/trades?symbol=BTCUSDT&limit=100").catch(e => { warnings.push("صفقات Futures الأخيرة غير متاحة: " + e.message); return null; }),
   ]);
   const contract = exchange?.symbols?.find((x: any) => x.symbol === SYMBOL) ?? null;
+  const fundingConfig = fundingInfo?.find((x: any) => x.symbol === SYMBOL) ?? null;
   const price = finiteOrNull(ticker?.lastPrice);
   const markPrice = finiteOrNull(premium?.markPrice);
   const indexPrice = finiteOrNull(premium?.indexPrice);
@@ -74,7 +77,7 @@ export async function fetchSnapshot(symbol: string, market: MarketType, _quantit
     ["السعر الحالي للعقد", price], ["التغير خلال 24 ساعة", finiteOrNull(ticker?.priceChangePercent)],
     ["حجم تداول العقود الآجلة خلال 24 ساعة", finiteOrNull(ticker?.quoteVolume)],
     ["Mark Price", markPrice], ["Index Price", indexPrice], ["Funding Rate", fundingRate],
-    ["وقت التمويل القادم", finiteOrNull(premium?.nextFundingTime)], ["Open Interest", openInterest],
+    ["وقت التمويل القادم", finiteOrNull(premium?.nextFundingTime)], ["فترة التمويل", finiteOrNull(fundingConfig?.fundingIntervalHours)], ["Open Interest", openInterest],
     ["نوع العقد", contract?.contractType], ["حالة العقد", contract?.status],
   ];
   unavailableMap.forEach(([name, value]) => { if (value === null || value === undefined || value === "") unavailableFields.push(name); });
@@ -85,9 +88,9 @@ export async function fetchSnapshot(symbol: string, market: MarketType, _quantit
   return {
     symbol: SYMBOL, market: "futures", contractType: contract?.contractType ?? null, contractStatus: contract?.status ?? null,
     quoteAsset: "USDT", price, changePct: finiteOrNull(ticker?.priceChangePercent), quoteVolume: finiteOrNull(ticker?.quoteVolume),
-    markPrice, indexPrice, fundingRate, nextFundingTime: finiteOrNull(premium?.nextFundingTime), openInterest, basis,
+    markPrice, indexPrice, fundingRate, nextFundingTime: finiteOrNull(premium?.nextFundingTime), fundingIntervalHours: finiteOrNull(fundingConfig?.fundingIntervalHours), openInterest, basis,
     priceUpdatedAt: ticker ? finiteOrNull(ticker.closeTime) ?? Date.now() : null, premiumUpdatedAt: premium?.time ? Number(premium.time) : premium ? Date.now() : null,
-    openInterestUpdatedAt: oi ? Date.now() : null, contractUpdatedAt: contract ? Date.now() : null,
+    openInterestFetchedAt: oi ? Date.now() : null, contractFetchedAt: contract ? Date.now() : null,
     book: bids.length && asks.length ? { bids, asks } : null, trades,
     updatedAt: Date.now(), source: "Binance USDⓈ-M Futures REST · fapi.binance.com",
     connection: price !== null ? (unavailableFields.length ? "partial" : "online") : "offline",
