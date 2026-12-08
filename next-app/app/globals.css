@@ -481,3 +481,14 @@ footer{color:var(--muted)}
 .analysis-shell .readonly-chip{background:#e9f8f1;border-color:#a9dfc9;color:#087a56}
 .analysis-shell .score-evidence{color:#68778d}
 .analysis-shell .analysis-empty{background:#f8fafd;border-color:#dce4ef}
+
+/* Complete report: never clip timeframe rows or indicator detail */
+.analysis-shell .table-scroll,.analysis-shell .report-scroll{width:100%;max-width:100%;max-height:560px;overflow:auto;overscroll-behavior:contain;border:1px solid #dce4ef;border-radius:10px;background:#fff}
+.analysis-shell .table-scroll table,.analysis-shell .report-scroll table{width:max-content;min-width:100%;border-collapse:collapse}
+.analysis-shell .table-scroll th,.analysis-shell .table-scroll td,.analysis-shell .report-scroll th,.analysis-shell .report-scroll td{padding:10px 12px;white-space:nowrap;border-bottom:1px solid #e6ebf2;text-align:right}
+.analysis-shell .table-scroll thead,.analysis-shell .report-scroll thead{position:sticky;top:0;z-index:2;background:#eef3fa}
+.analysis-shell .report-scroll{max-height:720px}
+.analysis-shell .full-report-table td:nth-child(3){direction:ltr;text-align:left;font-variant-numeric:tabular-nums}
+.analysis-shell .report-scroll tr:last-child td,.analysis-shell .table-scroll tr:last-child td{border-bottom:0}
+.analysis-shell .indicator-grid,.analysis-shell .stat-list{min-width:0}
+.analysis-shell .section-head{flex-wrap:wrap}
