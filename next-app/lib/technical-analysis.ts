@@ -1,8 +1,7 @@
-export type MarketType = "spot" | "futures";
+export type MarketType = "futures";
 export type Candle = { openTime:number; open:number; high:number; low:number; close:number; volume:number; closeTime:number; quoteVolume:number; trades:number };
 export type Timeframe = { id:string; label:string; interval:string; group:"short"|"medium"|"long"; durationMs:number };
 export const TIMEFRAMES:Timeframe[] = [
- {id:"1s",label:"1 ثانية",interval:"1s",group:"short",durationMs:1000},
  {id:"1m",label:"1 دقيقة",interval:"1m",group:"short",durationMs:60000},
  {id:"3m",label:"3 دقائق",interval:"3m",group:"short",durationMs:180000},
  {id:"5m",label:"5 دقائق",interval:"5m",group:"short",durationMs:300000},
