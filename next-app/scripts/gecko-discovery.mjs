@@ -57,7 +57,7 @@ async function fetchPools(chain, network, kind, fetchImpl) {
   const url = new URL(`${API}/networks/${network}/${kind}`);
   url.searchParams.set("include", "base_token");
   const response = await fetchImpl(url, {
-    headers: { Accept: "application/json;version=20230302" },
+    headers: { Accept: "application/json;version=20230203" },
     signal: AbortSignal.timeout(20000)
   });
   if (!response.ok) throw new Error(`GeckoTerminal ${chain} ${kind}: HTTP ${response.status}`);
