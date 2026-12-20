@@ -42,6 +42,11 @@ jobs:
         env:
           DISCOVERY_OUTPUT: public/data/token-discovery.json
         run: node scripts/gecko-discovery.mjs
+      - name: Check free public RPC connectivity (no API keys)
+        working-directory: next-app
+        env:
+          RPC_HEALTH_OUTPUT: public/data/public-rpc-health.json
+        run: node scripts/public-rpc-health.mjs
       - name: Include legacy weights asset for retained routes
         run: cp btc-weights.json next-app/public/btc-weights.json
       - name: Build static Next.js export
