@@ -110,13 +110,13 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
     const run = requestQueue.then(async () => {
       if (fetchImpl !== fetch) return fetchImpl(...args);
       let response;
-      for (let attempt = 0; attempt < 3; attempt += 1) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
         const wait = Math.max(0, nextRequestAt - Date.now());
         if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
-        nextRequestAt = Date.now() + 8500;
+        nextRequestAt = Date.now() + 10500;
         response = await fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
-        if (response.status !== 429 || attempt === 2) return response;
-        const backoffMs = 65000 * (attempt + 1);
+        if (response.status !== 429 || attempt === 1) return response;
+        const backoffMs = 65000;
         console.warn(`GeckoTerminal rate limited request; retrying after ${Math.round(backoffMs / 1000)}s.`);
         await new Promise((resolveWait) => setTimeout(resolveWait, backoffMs));
       }
@@ -155,10 +155,9 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
     const { chain, network } = NETWORKS[index];
     const freshPool = result.value.find((item) => item.source === "new_pools" && item.poolAddress);
     const trendingPool = result.value.find((item) => item.source === "trending_pools" && item.poolAddress);
-    for (const pool of [freshPool, trendingPool]) {
-      if (pool && !tradeTargets.some((item) => item.chain === chain && item.poolAddress === pool.poolAddress)) {
-        tradeTargets.push({ ...pool, chain, network });
-      }
+    const selectedPool = freshPool ?? trendingPool;
+    if (selectedPool && !tradeTargets.some((item) => item.chain === chain && item.poolAddress === selectedPool.poolAddress)) {
+      tradeTargets.push({ ...selectedPool, chain, network });
     }
   });
   const tradeResults = await Promise.allSettled(tradeTargets.map(async (pool) => ({
@@ -184,7 +183,7 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
     limitations: [
       "Public API data is rate-limited and cached; refresh cadence is best-effort.",
       "Pool trade records identify the transaction sender, which is only a candidate address and may not be the beneficial trader.",
-      "Only up to two pools per chain are sampled per run; this is not full-chain transaction coverage.",
+      "Only one pool per chain is sampled per run; this is not full-chain transaction coverage.",
       "Observed buy/sell activity is not a verified wallet history and cannot establish realized PnL.",
       "Missing fields remain null and must not be interpreted as zero or as a safety pass.",
       "A pool listing does not prove that a token is safe, liquid enough to exit, or free of malicious permissions."
