@@ -28,3 +28,14 @@ To activate live scanning, deploy a small server-side ingestion/API service sepa
 
 ## Tests
 Run `npm test` from `next-app/`. Tests cover the three-wallet/ten-minute threshold, distinct-wallet counting, unverified-wallet exclusion and chain filtering.
+
+
+## Allium free-tier bootstrap
+- A server-side GitHub Actions workflow polls Allium's documented token-list endpoint every 30 minutes for the four configured chains.
+- The API key is read only from the `ALLIUM_API_KEY` Actions secret. It is never passed to browser code or written into generated JSON.
+- The result is a market-activity candidate list (price, volume, trade count, and available liquidity/holder metadata). Missing fields remain null.
+- This feed does **not** identify token buyers, calculate wallet PnL, verify smart-money wallets, or generate buy signals. The UI labels it market discovery only.
+- The workflow rebuilds and deploys the static GitHub Pages app with the latest snapshot. GitHub Actions scheduling may be delayed, and Allium's free-tier credit budget/rate limits apply.
+- To activate this feed, add `ALLIUM_API_KEY` under repository Settings → Secrets and variables → Actions. Never commit or paste the key.
+- Wallet discovery and performance verification remain a separate integration phase; no smart-money alerts are enabled by this bootstrap.
+- The scheduled workflow deploys the refreshed static snapshot through the repository's existing `github-pages` environment.
