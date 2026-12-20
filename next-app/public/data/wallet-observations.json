@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": null,
+  "provider": "GeckoTerminal Public API",
+  "mode": "unverified_transaction_sender_observations",
+  "verifiedWalletsEnabled": false,
+  "realizedPnlEnabled": false,
+  "retentionDays": 30,
+  "tradeCoverage": {
+    "solana": {
+      "poolsChecked": 0,
+      "tradesObserved": 0,
+      "error": null
+    },
+    "ethereum": {
+      "poolsChecked": 0,
+      "tradesObserved": 0,
+      "error": null
+    },
+    "bnb": {
+      "poolsChecked": 0,
+      "tradesObserved": 0,
+      "error": null
+    },
+    "base": {
+      "poolsChecked": 0,
+      "tradesObserved": 0,
+      "error": null
+    }
+  },
+  "observations": []
+}
