@@ -1,8 +1,10 @@
-# Trigger scoring-balance deployment
-# Trigger a fresh Pages deployment of the restored main snapshot.
-name: Deploy BTC RADAR Next.js app to GitHub Pages
-
+name: Build and deploy SMART MONEY RADAR to GitHub Pages
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "next-app/**"
+      - ".github/workflows/deploy.yml"
   push:
     branches: [main]
     paths:
@@ -10,21 +12,18 @@ on:
       - ".github/workflows/deploy.yml"
       - "btc-weights.json"
   workflow_dispatch:
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout latest main
+      - name: Checkout source
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -35,17 +34,20 @@ jobs:
       - name: Install dependencies
         working-directory: next-app
         run: npm install
-      - name: Include trained BTC weights as a public asset
+      - name: Run Smart Money Radar tests
+        working-directory: next-app
+        run: npm test
+      - name: Include legacy weights asset for retained routes
         run: cp btc-weights.json next-app/public/btc-weights.json
-      - name: Build and export latest Next.js app
+      - name: Build static Next.js export
         working-directory: next-app
         run: npm run build
-      - name: Upload Next.js static export
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: next-app/out
-
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
