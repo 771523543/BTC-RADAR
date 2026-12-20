@@ -45,7 +45,7 @@ jobs:
         run: node scripts/gecko-discovery.mjs
       - name: Persist rolling public trade observations
         run: |
-          git add next-app/public/data/wallet-observations.json
+          git add next-app/public/data/token-discovery.json next-app/public/data/wallet-observations.json next-app/public/data/public-rpc-health.json
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
