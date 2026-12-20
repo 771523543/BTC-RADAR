@@ -1,0 +1,34 @@
+{
+  "generatedAt": null,
+  "note": "Connectivity only. This does not index wallet transactions or verify wallet PnL.",
+  "chains": {
+    "solana": {
+      "status": "unknown",
+      "last_success_at": null,
+      "last_error": "لم ينفذ فحص RPC بعد",
+      "check_type": "rpc_connectivity_only",
+      "endpoint": "https://api.mainnet.solana.com"
+    },
+    "ethereum": {
+      "status": "unknown",
+      "last_success_at": null,
+      "last_error": "لم ينفذ فحص RPC بعد",
+      "check_type": "rpc_connectivity_only",
+      "endpoint": "https://cloudflare-eth.com"
+    },
+    "bnb": {
+      "status": "unknown",
+      "last_success_at": null,
+      "last_error": "لم ينفذ فحص RPC بعد",
+      "check_type": "rpc_connectivity_only",
+      "endpoint": "https://bsc-dataseed.binance.org"
+    },
+    "base": {
+      "status": "unknown",
+      "last_success_at": null,
+      "last_error": "لم ينفذ فحص RPC بعد",
+      "check_type": "rpc_connectivity_only",
+      "endpoint": "https://mainnet.base.org"
+    }
+  }
+}
