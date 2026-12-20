@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "provider": "Allium Realtime API",
+  "generatedAt": null,
+  "mode": "not_configured",
+  "walletSignalsEnabled": false,
+  "chains": {},
+  "tokens": [],
+  "limitations": [
+    "ALLIUM_API_KEY is not configured.",
+    "Trending tokens are not verified smart-money wallet activity.",
+    "No buy signals are generated."
+  ]
+}
