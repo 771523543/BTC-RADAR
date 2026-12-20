@@ -1,7 +1,7 @@
-name: Allium free-tier market discovery
+name: Free multi-chain token discovery
 on:
   schedule:
-    - cron: "17,47 * * * *"
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +16,6 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    env:
-      ALLIUM_API_KEY: ${{ secrets.ALLIUM_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,19 +31,11 @@ jobs:
       - name: Run tests
         working-directory: next-app
         run: npm test
-      - name: Fetch trending token candidates (server-side only)
-        if: env.ALLIUM_API_KEY != ''
+      - name: Fetch public market discovery data (no API key)
         working-directory: next-app
         env:
-          ALLIUM_API_KEY: ${{ secrets.ALLIUM_API_KEY }}
-          ALLIUM_OUTPUT: public/data/token-discovery.json
-        run: node scripts/allium-discovery.mjs
-      - name: Write explicit unconfigured snapshot when no key exists
-        if: env.ALLIUM_API_KEY == ''
-        working-directory: next-app
-        run: |
-          mkdir -p public/data
-          printf '%s\n' '{"schemaVersion":1,"provider":"Allium Realtime API","generatedAt":null,"mode":"not_configured","walletSignalsEnabled":false,"chains":{},"tokens":[],"limitations":["ALLIUM_API_KEY is not configured.","No wallet signals are generated."]}' > public/data/token-discovery.json
+          DISCOVERY_OUTPUT: public/data/token-discovery.json
+        run: node scripts/gecko-discovery.mjs
       - name: Include retained weights asset
         run: cp btc-weights.json next-app/public/btc-weights.json
       - name: Build static app
