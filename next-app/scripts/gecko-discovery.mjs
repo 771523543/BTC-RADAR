@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 export const NETWORKS = [
@@ -53,6 +53,45 @@ export function normalizePools(payload, chain, now = new Date().toISOString(), s
   });
 }
 
+
+export function normalizePoolTrades(payload, pool, chain) {
+  return (Array.isArray(payload?.data) ? payload.data : []).flatMap((trade) => {
+    const attrs = trade?.attributes ?? {};
+    const txSender = attrs.tx_from_address;
+    const side = String(attrs.kind ?? "").toLowerCase();
+    const timestamp = attrs.block_timestamp;
+    if (!txSender || !["buy", "sell"].includes(side) || !timestamp || attrs.is_anomalous === true) return [];
+    if (!Number.isFinite(Date.parse(timestamp))) return [];
+    return [{
+      id: trade.id ?? `${chain}:${attrs.tx_hash ?? ""}:${pool.poolAddress}:${txSender}:${timestamp}`,
+      chain, tokenAddress: pool.address, tokenSymbol: pool.symbol ?? null,
+      poolAddress: pool.poolAddress, txSender, side, timestamp,
+      txHash: attrs.tx_hash ?? null, volumeUsd: numberOrNull(attrs.volume_in_usd),
+      source: "GeckoTerminal pool trades",
+      evidenceType: "transaction_sender_observation", verifiedWallet: false
+    }];
+  });
+}
+export function mergeObservations(previous = [], incoming = [], now = new Date().toISOString()) {
+  const cutoff = Date.parse(now) - 30 * 24 * 60 * 60 * 1000;
+  const byId = new Map();
+  for (const item of [...(Array.isArray(previous) ? previous : []), ...(Array.isArray(incoming) ? incoming : [])]) {
+    const time = Date.parse(item?.timestamp ?? "");
+    if (!item?.id || !Number.isFinite(time) || time < cutoff || time > Date.parse(now) + 60_000) continue;
+    byId.set(item.id, item);
+  }
+  return [...byId.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, 50000);
+}
+async function fetchPoolTrades(chain, network, pool, fetchImpl) {
+  const url = new URL(`${API}/networks/${network}/pools/${pool.poolAddress}/trades`);
+  const response = await fetchImpl(url, {
+    headers: { Accept: "application/json;version=20230203" },
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!response.ok) throw new Error(`GeckoTerminal ${chain} pool trades: HTTP ${response.status}`);
+  return normalizePoolTrades(await response.json(), pool, chain);
+}
+
 async function fetchPools(chain, network, kind, fetchImpl) {
   const url = new URL(`${API}/networks/${network}/${kind}`);
   url.searchParams.set("include", "base_token");
@@ -65,20 +104,26 @@ async function fetchPools(chain, network, kind, fetchImpl) {
 }
 
 export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOString()) {
+  let nextRequestAt = 0;
+  const pacedFetch = async (...args) => {
+    if (fetchImpl === fetch) {
+      const wait = Math.max(0, nextRequestAt - Date.now());
+      if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
+      nextRequestAt = Date.now() + 6500;
+    }
+    return fetchImpl(...args);
+  };
   const results = await Promise.allSettled(NETWORKS.map(async ({ chain, network }) => {
     const [fresh, trending] = await Promise.all([
-      fetchPools(chain, network, "new_pools", fetchImpl),
-      fetchPools(chain, network, "trending_pools", fetchImpl)
+      fetchPools(chain, network, "new_pools", pacedFetch),
+      fetchPools(chain, network, "trending_pools", pacedFetch)
     ]);
     const tokens = [
       ...normalizePools(fresh, chain, now, "new_pools"),
       ...normalizePools(trending, chain, now, "trending_pools")
     ];
     const unique = new Map();
-    for (const token of tokens) {
-      const key = `${token.chain}:${token.address}:${token.poolAddress}`;
-      unique.set(key, token);
-    }
+    for (const token of tokens) unique.set(`${token.chain}:${token.address}:${token.poolAddress}`, token);
     return [...unique.values()];
   }));
   const tokens = [];
@@ -92,18 +137,43 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
       chains[chain] = { connected: false, candidateCount: 0, error: result.reason?.message ?? "Unknown provider error" };
     }
   });
+  const tradeTargets = [];
+  results.forEach((result, index) => {
+    if (result.status !== "fulfilled") return;
+    const { chain, network } = NETWORKS[index];
+    const freshPool = result.value.find((item) => item.source === "new_pools" && item.poolAddress);
+    const trendingPool = result.value.find((item) => item.source === "trending_pools" && item.poolAddress);
+    for (const pool of [freshPool, trendingPool]) {
+      if (pool && !tradeTargets.some((item) => item.chain === chain && item.poolAddress === pool.poolAddress)) {
+        tradeTargets.push({ ...pool, chain, network });
+      }
+    }
+  });
+  const tradeResults = await Promise.allSettled(tradeTargets.map(async (pool) => ({
+    chain: pool.chain,
+    observations: await fetchPoolTrades(pool.chain, pool.network, pool, pacedFetch)
+  })));
+  const observedTrades = [];
+  const tradeCoverage = Object.fromEntries(NETWORKS.map(({ chain }) => [chain, { poolsChecked: 0, tradesObserved: 0, error: null }]));
+  tradeResults.forEach((result, index) => {
+    const chain = tradeTargets[index].chain;
+    if (result.status === "fulfilled") {
+      tradeCoverage[chain].poolsChecked += 1;
+      tradeCoverage[chain].tradesObserved += result.value.observations.length;
+      observedTrades.push(...result.value.observations);
+    } else {
+      tradeCoverage[chain].error = result.reason?.message ?? "Unknown trade provider error";
+    }
+  });
   return {
-    schemaVersion: 1,
-    provider: "GeckoTerminal Public API",
-    generatedAt: now,
-    mode: "market_discovery_only",
-    walletSignalsEnabled: false,
-    chains,
-    tokens,
+    schemaVersion: 1, provider: "GeckoTerminal Public API", generatedAt: now,
+    mode: "market_discovery_only", walletSignalsEnabled: false,
+    chains, tokens, observedTrades, tradeCoverage,
     limitations: [
       "Public API data is rate-limited and cached; refresh cadence is best-effort.",
-      "New or trending liquidity pools are market candidates, not verified smart-money buys.",
-      "This feed does not identify profitable wallets or calculate wallet realized PnL.",
+      "Pool trade records identify the transaction sender, which is only a candidate address and may not be the beneficial trader.",
+      "Only up to two pools per chain are sampled per run; this is not full-chain transaction coverage.",
+      "Observed buy/sell activity is not a verified wallet history and cannot establish realized PnL.",
       "Missing fields remain null and must not be interpreted as zero or as a safety pass.",
       "A pool listing does not prove that a token is safe, liquid enough to exit, or free of malicious permissions."
     ]
@@ -112,11 +182,27 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
 
 async function main() {
   const output = resolve(process.env.DISCOVERY_OUTPUT ?? "public/data/token-discovery.json");
+  const observationsOutput = resolve(process.env.WALLET_OBSERVATIONS_OUTPUT ?? "public/data/wallet-observations.json");
   const snapshot = await buildSnapshot();
+  const { observedTrades = [], tradeCoverage = {}, ...marketSnapshot } = snapshot;
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, JSON.stringify(snapshot, null, 2) + "\n", "utf8");
+  await writeFile(output, JSON.stringify(marketSnapshot, null, 2) + "\n", "utf8");
+  let previous = [];
+  try {
+    const existing = JSON.parse(await readFile(observationsOutput, "utf8"));
+    previous = Array.isArray(existing?.observations) ? existing.observations : [];
+  } catch {}
+  const observations = mergeObservations(previous, observedTrades, snapshot.generatedAt);
+  await mkdir(dirname(observationsOutput), { recursive: true });
+  await writeFile(observationsOutput, JSON.stringify({
+    schemaVersion: 1, generatedAt: snapshot.generatedAt,
+    provider: "GeckoTerminal Public API",
+    mode: "unverified_transaction_sender_observations",
+    verifiedWalletsEnabled: false, realizedPnlEnabled: false,
+    retentionDays: 30, tradeCoverage, observations
+  }, null, 2) + "\n", "utf8");
   const connected = Object.values(snapshot.chains).filter((item) => item.connected).length;
-  console.log(`GeckoTerminal discovery: ${connected}/${NETWORKS.length} networks connected; ${snapshot.tokens.length} pool candidates; wallet signals remain disabled.`);
+  console.log(`GeckoTerminal discovery: ${connected}/${NETWORKS.length} networks connected; ${snapshot.tokens.length} pool candidates; ${observations.length} unverified transaction observations; wallet signals remain disabled.`);
   if (connected === 0) process.exitCode = 1;
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
