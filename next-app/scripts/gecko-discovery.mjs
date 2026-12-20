@@ -105,13 +105,18 @@ async function fetchPools(chain, network, kind, fetchImpl) {
 
 export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOString()) {
   let nextRequestAt = 0;
-  const pacedFetch = async (...args) => {
-    if (fetchImpl === fetch) {
-      const wait = Math.max(0, nextRequestAt - Date.now());
-      if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
-      nextRequestAt = Date.now() + 6500;
-    }
-    return fetchImpl(...args);
+  let requestQueue = Promise.resolve();
+  const pacedFetch = (...args) => {
+    const run = requestQueue.then(async () => {
+      if (fetchImpl === fetch) {
+        const wait = Math.max(0, nextRequestAt - Date.now());
+        if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
+        nextRequestAt = Date.now() + 6500;
+      }
+      return fetchImpl(...args);
+    });
+    requestQueue = run.then(() => undefined, () => undefined);
+    return run;
   };
   const results = await Promise.allSettled(NETWORKS.map(async ({ chain, network }) => {
     const [fresh, trending] = await Promise.all([
