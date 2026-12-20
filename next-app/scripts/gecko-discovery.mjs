@@ -112,11 +112,9 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
         const wait = Math.max(0, nextRequestAt - Date.now());
         if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
         nextRequestAt = Date.now() + 6500;
+        return fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
       }
-      return fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
-    } else {
       return fetchImpl(...args);
-    }
     });
     requestQueue = run.then(() => undefined, () => undefined);
     return run;
