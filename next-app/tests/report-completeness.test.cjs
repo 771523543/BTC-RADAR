@@ -2,42 +2,34 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-
 const page = fs.readFileSync(path.join(__dirname, "../app/page.tsx"), "utf8");
-const css = fs.readFileSync(path.join(__dirname, "../app/globals.css"), "utf8");
-const analysis = fs.readFileSync(path.join(__dirname, "../lib/technical-analysis.ts"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "../app/smart-money.css"), "utf8");
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../public/manifest.json"), "utf8"));
 
-test("acceptance: timeframe report renders every returned timeframe, not a truncated subset", () => {
-  assert.match(page, /results\.map\(x=><tr key=\{x\.timeframe\}/);
-  assert.match(page, /results\.map\(x=>x\.timeframe\)/);
-  assert.match(page, /selected\.length/);
-  assert.match(page, /report-scroll/);
-  assert.match(css, /\.table-scroll[^}]*overflow:auto|\.table-scroll[\s\S]*?overflow:auto/);
+test("main dashboard covers all four requested chains", () => {
+  for (const chain of ["solana","ethereum","bnb","base"]) assert.ok(page.includes(chain), "Missing chain: "+chain);
 });
-
-test("acceptance: every required indicator is listed for each timeframe", () => {
-  for (const label of ["EMA 20","EMA 50","EMA 200","SMA 20","RSI 14","MACD","MACD Signal","MACD Histogram","ADX 14","ATR 14"]) {
-    assert.ok(page.includes('"'+label+'"'), "Missing indicator: "+label);
-  }
-  assert.match(page, /results\.flatMap\(x=>\{const i=x\.indicators/);
-  assert.match(page, /وقت الحساب/);
-  assert.match(page, /آخر شمعة مغلقة/);
+test("signal defaults require three verified wallets inside ten minutes", () => {
+  assert.match(page, /useState\(10\)/);
+  assert.match(page, /useState\(3\)/);
+  assert.match(page, /verified history|محافظ موثقة/);
 });
-
-test("acceptance: source metrics expose units, Singapore timestamps, and explicit unavailable values", () => {
-  for (const label of ["السعر الحالي","تغير السعر","Funding Rate","Open Interest","Mark Price","Index Price","Basis","Asia/Singapore (UTC+8)","آخر استجابة مكتملة من المصدر"]) {
-    assert.ok(page.includes(label), "Missing report field: "+label);
-  }
-  assert.match(page, /"غير متاح"/);
+test("wallet and token data are not fabricated while providers are unavailable", () => {
+  assert.match(page, /لا توجد بيانات مباشرة/);
+  assert.match(page, /لن نعرض محافظ أو عملات أو أرباحًا وهمية/);
+  assert.match(page, /غير متصل/);
 });
-
-test("acceptance: score breakdown preserves existing components and their weights", () => {
-  for (const key of ["trend","momentum","volume","liquidity","levels","candles","volatility"]) assert.ok(page.includes(key));
-  assert.match(page, /v\.weight/);
-  assert.match(page, /score\.overall/);
+test("read-only safety is explicit and there is no wallet connection or trade execution", () => {
+  assert.match(page, /لا شراء ولا ربط محفظة/);
+  assert.match(page, /لا توقيع معاملات/);
+  assert.match(page, /لا تنفيذ صفقات/);
 });
-
-test("acceptance: quality is not complete when missing candle count is unknown or nonzero", () => {
-  assert.match(page, /missingCandles===0/);
-  assert.match(analysis, /missingCandles:q\.missingCandles/);
+test("dashboard layout is mobile responsive", () => {
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /grid-template-columns:1fr/);
+});
+test("PWA manifest remains installable and uses the new app identity", () => {
+  assert.equal(manifest.name, "SMART MONEY RADAR");
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.scope, "/BTC-RADAR/");
 });
