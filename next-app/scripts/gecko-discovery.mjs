@@ -204,10 +204,11 @@ async function main() {
     const existing = JSON.parse(await readFile(observationsOutput, "utf8"));
     previous = Array.isArray(existing?.observations) ? existing.observations : [];
   } catch {}
-  const observations = mergeObservations(previous, observedTrades, snapshot.generatedAt);
+  const completedAt = new Date().toISOString();
+  const observations = mergeObservations(previous, observedTrades, completedAt);
   await mkdir(dirname(observationsOutput), { recursive: true });
   await writeFile(observationsOutput, JSON.stringify({
-    schemaVersion: 1, generatedAt: snapshot.generatedAt,
+    schemaVersion: 1, generatedAt: completedAt,
     provider: "GeckoTerminal Public API",
     mode: "unverified_transaction_sender_observations",
     verifiedWalletsEnabled: false, realizedPnlEnabled: false,
