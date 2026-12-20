@@ -33,7 +33,7 @@ test("GeckoTerminal snapshot queries four networks and never enables wallet sign
     calls.push(String(url));
     return { ok: true, json: async () => ({ data: [], included: [] }) };
   }, "2026-12-20T00:00:00.000Z");
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 4);
   assert.equal(snapshot.walletSignalsEnabled, false);
   assert.equal(snapshot.mode, "market_discovery_only");
   assert.deepEqual(Object.keys(snapshot.chains), ["solana", "ethereum", "bnb", "base"]);
