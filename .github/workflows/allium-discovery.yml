@@ -13,6 +13,9 @@ concurrency:
 jobs:
   discover-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       ALLIUM_API_KEY: ${{ secrets.ALLIUM_API_KEY }}
     steps:
