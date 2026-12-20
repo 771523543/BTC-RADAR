@@ -12,7 +12,7 @@ test("main dashboard covers all four requested chains", () => {
 test("signal defaults require three verified wallets inside ten minutes", () => {
   assert.match(page, /useState\(10\)/);
   assert.match(page, /useState\(3\)/);
-  assert.match(page, /verified history|المحافظ.*موثقة/);
+  assert.match(page, /verified history|محافظ موثقة/);
 });
 test("wallet and token data are not fabricated while providers are unavailable", () => {
   assert.match(page, /لا توجد بيانات مباشرة/);
