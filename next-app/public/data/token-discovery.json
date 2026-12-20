@@ -1,14 +1,15 @@
 {
   "schemaVersion": 1,
-  "provider": "Allium Realtime API",
+  "provider": "GeckoTerminal Public API",
   "generatedAt": null,
-  "mode": "not_configured",
+  "mode": "market_discovery_only",
   "walletSignalsEnabled": false,
   "chains": {},
   "tokens": [],
   "limitations": [
-    "ALLIUM_API_KEY is not configured.",
-    "Trending tokens are not verified smart-money wallet activity.",
-    "No buy signals are generated."
+    "Awaiting the first scheduled public discovery run.",
+    "Pool trade senders are unverified candidate addresses, not confirmed beneficial owners.",
+    "No full wallet history, realized PnL, or verified smart-money classification is available yet.",
+    "Missing fields remain unknown and must not be treated as zero or as a safety pass."
   ]
 }
