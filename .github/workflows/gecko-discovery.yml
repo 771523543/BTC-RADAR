@@ -1,0 +1,53 @@
+name: Free multi-chain token discovery
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  discover-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: next-app/package.json
+      - name: Install dependencies
+        working-directory: next-app
+        run: npm install
+      - name: Run tests
+        working-directory: next-app
+        run: npm test
+      - name: Fetch public market discovery data (no API key)
+        working-directory: next-app
+        env:
+          DISCOVERY_OUTPUT: public/data/token-discovery.json
+        run: node scripts/gecko-discovery.mjs
+      - name: Include retained weights asset
+        run: cp btc-weights.json next-app/public/btc-weights.json
+      - name: Build static app
+        working-directory: next-app
+        run: npm run build
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: next-app/out
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
+        id: deployment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: false
