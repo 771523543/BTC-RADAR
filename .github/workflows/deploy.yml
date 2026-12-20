@@ -37,6 +37,11 @@ jobs:
       - name: Run Smart Money Radar tests
         working-directory: next-app
         run: npm test
+      - name: Fetch public market discovery data (no API key)
+        working-directory: next-app
+        env:
+          DISCOVERY_OUTPUT: public/data/token-discovery.json
+        run: node scripts/gecko-discovery.mjs
       - name: Include legacy weights asset for retained routes
         run: cp btc-weights.json next-app/public/btc-weights.json
       - name: Build static Next.js export
