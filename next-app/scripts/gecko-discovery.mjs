@@ -108,13 +108,19 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
   let requestQueue = Promise.resolve();
   const pacedFetch = (...args) => {
     const run = requestQueue.then(async () => {
-      if (fetchImpl === fetch) {
+      if (fetchImpl !== fetch) return fetchImpl(...args);
+      let response;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
         const wait = Math.max(0, nextRequestAt - Date.now());
         if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
-        nextRequestAt = Date.now() + 6500;
-        return fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
+        nextRequestAt = Date.now() + 8500;
+        response = await fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
+        if (response.status !== 429 || attempt === 2) return response;
+        const backoffMs = 65000 * (attempt + 1);
+        console.warn(`GeckoTerminal rate limited request; retrying after ${Math.round(backoffMs / 1000)}s.`);
+        await new Promise((resolveWait) => setTimeout(resolveWait, backoffMs));
       }
-      return fetchImpl(...args);
+      return response;
     });
     requestQueue = run.then(() => undefined, () => undefined);
     return run;
