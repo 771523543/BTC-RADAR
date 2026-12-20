@@ -44,7 +44,17 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "chore: update public trade observations"
-            git push
+            for attempt in 1 2 3; do
+              git pull --rebase origin main
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "Could not persist observations after three attempts"
+                exit 1
+              fi
+              sleep 5
+            done
           fi
       - name: Check free public RPC connectivity (no API keys)
         working-directory: next-app
