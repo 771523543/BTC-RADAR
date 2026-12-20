@@ -38,3 +38,4 @@ Run `npm test` from `next-app/`. Tests cover the three-wallet/ten-minute thresho
 - The workflow rebuilds and deploys the static GitHub Pages app with the latest snapshot. GitHub Actions scheduling may be delayed, and Allium's free-tier credit budget/rate limits apply.
 - To activate this feed, add `ALLIUM_API_KEY` under repository Settings → Secrets and variables → Actions. Never commit or paste the key.
 - Wallet discovery and performance verification remain a separate integration phase; no smart-money alerts are enabled by this bootstrap.
+- The scheduled workflow deploys the refreshed static snapshot through the repository's existing `github-pages` environment.
