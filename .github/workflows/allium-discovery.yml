@@ -13,6 +13,8 @@ concurrency:
 jobs:
   discover-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      ALLIUM_API_KEY: ${{ secrets.ALLIUM_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,14 +31,14 @@ jobs:
         working-directory: next-app
         run: npm test
       - name: Fetch trending token candidates (server-side only)
-        if: ${{ secrets.ALLIUM_API_KEY != '' }}
+        if: env.ALLIUM_API_KEY != ''
         working-directory: next-app
         env:
           ALLIUM_API_KEY: ${{ secrets.ALLIUM_API_KEY }}
           ALLIUM_OUTPUT: public/data/token-discovery.json
         run: node scripts/allium-discovery.mjs
       - name: Write explicit unconfigured snapshot when no key exists
-        if: ${{ secrets.ALLIUM_API_KEY == '' }}
+        if: env.ALLIUM_API_KEY == ''
         working-directory: next-app
         run: |
           mkdir -p public/data
