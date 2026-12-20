@@ -17,7 +17,7 @@ export async function loadRadarSnapshot() {
   const [signals, wallets, providers] = await Promise.all([
     readTable<any>("radar_signals", "select=*&order=signal_at.desc&limit=100"),
     readTable<any>("radar_wallets", "select=*&is_verified=eq.true&order=updated_at.desc&limit=500"),
-    readTable<any>("radar_provider_health", "select=*&order=chain.asc"),
+    readTable<any>("radar_provider_health", "select=*&provider=eq.wallet-indexer&order=chain.asc"),
   ]);
   return { signals, wallets, providers };
 }
