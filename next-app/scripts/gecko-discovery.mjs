@@ -86,7 +86,7 @@ async function fetchPoolTrades(chain, network, pool, fetchImpl) {
   const url = new URL(`${API}/networks/${network}/pools/${pool.poolAddress}/trades`);
   const response = await fetchImpl(url, {
     headers: { Accept: "application/json;version=20230203" },
-    signal: AbortSignal.timeout(20000)
+    signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error(`GeckoTerminal ${chain} pool trades: HTTP ${response.status}`);
   return normalizePoolTrades(await response.json(), pool, chain);
@@ -113,7 +113,7 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const wait = Math.max(0, nextRequestAt - Date.now());
         if (wait) await new Promise((resolveWait) => setTimeout(resolveWait, wait));
-        nextRequestAt = Date.now() + 10500;
+        nextRequestAt = Date.now() + 8500;
         response = await fetchImpl(args[0], { ...(args[1] ?? {}), signal: AbortSignal.timeout(20000) });
         if (response.status !== 429 || attempt === 1) return response;
         const backoffMs = 65000;
@@ -126,14 +126,8 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
     return run;
   };
   const results = await Promise.allSettled(NETWORKS.map(async ({ chain, network }) => {
-    const [fresh, trending] = await Promise.all([
-      fetchPools(chain, network, "new_pools", pacedFetch),
-      fetchPools(chain, network, "trending_pools", pacedFetch)
-    ]);
-    const tokens = [
-      ...normalizePools(fresh, chain, now, "new_pools"),
-      ...normalizePools(trending, chain, now, "trending_pools")
-    ];
+    const fresh = await fetchPools(chain, network, "new_pools", pacedFetch);
+    const tokens = normalizePools(fresh, chain, now, "new_pools");
     const unique = new Map();
     for (const token of tokens) unique.set(`${token.chain}:${token.address}:${token.poolAddress}`, token);
     return [...unique.values()];
@@ -153,9 +147,7 @@ export async function buildSnapshot(fetchImpl = fetch, now = new Date().toISOStr
   results.forEach((result, index) => {
     if (result.status !== "fulfilled") return;
     const { chain, network } = NETWORKS[index];
-    const freshPool = result.value.find((item) => item.source === "new_pools" && item.poolAddress);
-    const trendingPool = result.value.find((item) => item.source === "trending_pools" && item.poolAddress);
-    const selectedPool = freshPool ?? trendingPool;
+    const selectedPool = result.value.find((item) => item.source === "new_pools" && item.poolAddress);
     if (selectedPool && !tradeTargets.some((item) => item.chain === chain && item.poolAddress === selectedPool.poolAddress)) {
       tradeTargets.push({ ...selectedPool, chain, network });
     }
